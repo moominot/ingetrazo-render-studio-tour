@@ -1,0 +1,126 @@
+# Visita virtual 360 per a IngeTrazo — disseny i prototip (14-12-2026)
+
+## Decisions de l'usuari (14-12, vespre)
+1. **Nom: «Visita virtual».**
+2. **Lligada a la vista prèvia de Render Studio**: la il·luminació, l'entorn (cel, sol, hora), l'estil i l'exposició dels panos es defineixen amb la vista prèvia i els ajustos de Render Studio. El tauler té un botó «Defineix la llum» que obre la vista prèvia des del punt triat. Els panos es fan **cridant el nucli directament** (`core.render_blender.write_job` + `command`) amb els ajustos de Render Studio del document (el seu `studio` de la feina), perquè Render Studio ja ve de sèrie amb el programa: no cal cap API nova a Render Studio. Aquest punt s'ha revisat després: els punts són escenes (3.1), de manera que es fa servir el render per lots de Render Studio (3.3 queda substituïda per 3.1 i 3.8).
+3. **Un sol HTML** (no carpeta). Format d'imatge: **JPEG** per defecte. *(WebP és un altre format d'imatge, uns 30 % més petit que el JPEG amb la mateixa qualitat, que tots els navegadors moderns llegeixen; es deixa al mode expert, només per si l'HTML pesa massa.)*
+4. **VR i giroscopi**: sí (secció 3.7). L'usuari no té ulleres VR, però sí que pot provar-ho amb mòbil i unes Cardboard; cal trobar algú amb ulleres reals per a WebXR.
+
+
+Estat: **estudi + prototip fora del programa**. Res instal·lat a l'IngeTrazo de l'usuari, cap repositori creat.
+Prototip: aquesta carpeta (`blender_panos.py`, `crea_visita.py`, `plantilles/`, `sortida/visita-clar.html` i `visita-fosc.html`).
+
+## 1. Recomanació en una frase
+
+Extensió separada **«Visita»** (nom provisional) amb un tauler de tres targetes (Punts · Mapa · Exportar), que guarda els punts com a **escenes en una carpeta «Visita virtual»** amb dades pròpies a `scene_extras` (revisat el 14-12; vegeu 3.1), fa els panos 360 amb el **Blender/Cycles que Render Studio ja sap fer servir** (ja té la projecció «360° panorama», 2:1), calcula els enllaços per **visibilitat + distància** i exporta **un sol HTML** amb un **visor WebGL mínim propi** (~9 KB, sense dependències, funciona des de `file://`).
+
+## 2. Què hi ha ja (fase A)
+
+**Render Studio ja fa el pano.** `output.py`: `projection: "360"` (equirectangular 2:1, Cycles). `blender/studio_scene.py:set_panorama()` posa una càmera `PANO/EQUIRECTANGULAR` de −180°..180° × −90°..90° a la posició de la càmera de la vista. `bulk_render.py` ja renderitza en sèrie les escenes marcades (recorda cada escena, renderitza, restaura la vista). Falta: càmeres que no són escenes, i un nom de fitxer/dades per punt.
+
+**On guardar dades.** El nucli ofereix tres llocs:
+- `scene.plugin_data[clau]` via `app.set_document_data` (un pas d'undo, viatja al `.igz`) — és el que fa servir Render Studio (`studio_data.write`).
+- `core.scene_extras` (dades per escena dins cada `SavedView`).
+- Escenes pures (`SavedView`): només càmera + capes + estil + secció + ombres.
+
+**Visor.** Valorats (llicències de memòria, **no verificades en línia**): Pannellum (MIT, ~80 KB, multiescena i hotspots, maduríssim); Photo Sphere Viewer (MIT, però arrossega three.js, >1 MB); visor propi. Tots tres topen amb el mateix: **a `file://` Chrome no deixa fer servir imatges com a textura WebGL si no són base64** (canvas «tainted»). Per això el format és una sola pàgina amb imatges en `data:` (provat al navegador del programa: funciona).
+
+## 3. Decisions de disseny (fase B)
+
+### 3.1 Punts: una escena per punt, en una carpeta «Visita virtual» (revisat 14-12 a proposta de l'usuari)
+**Canvi respecte de la primera versió** (que proposava dada pròpia): és millor fer servir escenes, perquè així **cada punt hereta gratis tot el que una escena ja recorda** i el render per lots de Render Studio ja serveix.
+- Cada punt és una **escena** a la carpeta «Visita virtual» (les carpetes d'escenes ja existeixen: `SavedView.folder`). L'escena guarda la càmera (la posició de l'ull), les capes, els objectes amagats, l'estil, les ombres/hora i, via `scene_extras`, **tots els ajustos de Render Studio**: cel/HDRI, paisatge de fons, looks, llums, exposició. Per tant **es pot canviar el cel o el paisatge a cada 360** sense res més, amb la vista prèvia de sempre.
+- La carpeta evita l'embrut de la pestanya Escenes (els 10-30 punts hi queden plegats).
+- Les dades pròpies del punt van a **`SavedView.extras["ingetrazo_visita"]`** (`core.scene_extras.register`, igual que fa Render Studio): `{"punt": true, "nom": "Sala 1", "text": "", "alt_ull": 1.6, "orientacio": 0, "enllacos_manuals": [], "enllacos_exclosos": []}`. Una escena marcada `punt: true` és un punt encara que l'usuari la reanomeni o la mogui de carpeta.
+- L'escena del **mapa** és una escena més (iso + secció), marcada `{"mapa": true}`.
+- Les dades de tota la visita (títol, subtítol, text, tema, ordre, etiquetes 3D) van a `plugin_data["ingetrazo_visita"]`.
+- **Etiquetes:** ancores 3D (clic sobre el model: posició + nom del material) que es projecten en exportar sobre cada pano on són visibles (raig). Sobreviuen a moure un punt.
+- **Panos:** l'escena del punt porta `output.projection = "360"` i mida 2:1 en els seus ajustos de Render Studio; el render per lots (`bulk_render.py`) de la carpeta ja fa la feina, sense codi nou de render. La «Visita virtual» només ha de forçar-ho en crear/actualitzar el punt, i filtrar el lot per la carpeta.
+- **Contra, i com es compensa:** (1) una escena té càmera orbital: la posició de l'ull es llegeix amb `camera.eye()`, l'orientació del pano s'ignora; (2) editar un punt = actualitzar l'escena (eina «Mou el punt aquí» del tauler); (3) si l'usuari esborra una escena, desapareix el punt (avís al tauler); (4) cal vigilar que el lot normal de Render Studio no es barregi amb els panos (el filtre per carpeta ho evita).
+
+### 3.2 Flux a la interfície (sense finestra pròpia)
+Tauler a la safata, estil de la GUIA (targetes, peu 2×2, missatges sota). Tres targetes:
+1. **Punts** — botó «Afegeix punt» (eina: clic al terra → punt a alçada d'ull; arrossegable), llista amb nom, alçada, «Mira» (la vista 3D salta al punt), «Elimina». Marcadors al viewport.
+2. **Mapa** — tria l'escena del mapa (o «Crea-la»: iso + secció a l'alçada d'ull) i previsualitza amb els punts clicables.
+3. **Exportar** — tema (clar/fosc/CSS propi), resolució (2048/4096), format (JPEG/WebP), títol i text del projecte. Peu: **Vista prèvia** (HTML amb panos de baixa resolució, ràpid) i **Genera** (panos finals + HTML).
+Mode expert: distància màxima d'enllaç, nombre màxim d'enllaços, mostres, plantilla CSS, ordre de punts.
+
+### 3.3 Panos
+Per punt: càmera a `pos + alt_ull`, orientació 0 = nord del model (+Y), 2:1, Cycles. Reutilitza el pipeline de Render Studio (la mateixa feina amb `studio.output.projection="360"`). Dues vies, a decidir amb l'usuari: **(a)** demanar a Render Studio una petita API `render_cameres([...], overrides)` (acoblament, però reutilitza llums/looks/exposició); **(b)** cridar `core.render_blender.write_job` + `command` directament (independent, però sense els «looks»). Recomano (a), proposada com a PR a Render Studio.
+Sortida: JPEG q82–85 o WebP.
+
+### 3.4 Enllaços automàtics
+Dins la mateixa execució de Blender (sense dependències noves): per cada parell A→B, distància ≤ D (def. 12 m) i **3 rajos** (alçada d'ull −0,5 / 0 / +0,5 m) amb ≥ 2 lliures → enllaç; direcció = yaw/pitch d'A cap a B. Després: (1) els k més propers (def. 4); (2) treure els redundants (A→C si hi ha B visible gairebé a la mateixa direcció, < 25°, i més a prop); (3) si el graf queda desconnectat, proposar el parell més proper entre components i **avisar**. L'usuari pot afegir enllaços manuals (escales, pisos) i excloure'n. Al prototip: Sala 1 ↔ Sala 2 per la porta, trobat sol (yaw ±90°).
+
+### 3.5 Mapa
+Escena isomètrica amb secció renderitzada (Render Studio). Les posicions dels punts sobre la imatge es calculen **amb la càmera de l'escena en exportar** (projecció ortogonal → coordenades normalitzades), així es pot refer el mapa sense tornar a fer els panos. Cada punt és un botó clicable; el punt actual s'ressalta.
+
+### 3.6 HTML
+- **Un sol fitxer** (`visita.html`): visor + CSS + JSON + imatges en base64. Mida real esperada: 4096×2048 JPEG ≈ 0,8–2,5 MB/pano (+33 % del base64); 15 punts ≈ 20–40 MB. WebP ~−30 %.
+- Opció «carpeta»: HTML + `panos/*.js` (cada imatge com a `data:` dins un `<script>`, que sí carrega a `file://`). Evita fitxers de 40 MB.
+- **Executable: no cal.** Un HTML obre a qualsevol ordinador i mòbil; un `.exe` demana empaquetar un navegador (pywebview/Electron), signatura i mantenir-lo. Es pot lliurar el ZIP.
+- **Plantilles CSS:** tot l'aspecte surt de variables (`--bg --fg --accent --panel --radius --font --side`). `tema-clar.css`, `tema-fosc.css`, i un tercer fitxer `.css` de l'usuari que es concatena.
+- Contingut: capçalera del projecte, text, mapa clicable, text per vista, enllaços (fletxes al terra amb el nom), etiquetes (punt + text a l'ull), pantalla completa, tecles, tàctil i pessic.
+
+### 3.7 Giroscopi, Cardboard i VR (afegit al prototip)
+- **Giroscopi (mòbil):** botó ⟳. Mou el mòbil per mirar al voltant; arrossegar el dit ajusta l'orientació. A iOS demana permís.
+- **Cardboard (CB):** pantalla partida en dos ulls amb distorsió de lent, pantalla completa horitzontal, giroscopi, **retícula**: mirar una fletxa d'enllaç 1,4 s (o tocar la pantalla) hi viatja.
+- **VR (WebXR, Quest o similar):** botó «VR» que **només surt si el navegador detecta unes ulleres**. Usa la postura del cap i la projecció de cada ull; el gallet o mirar 1,4 s viatja.
+- **Límit important:** el panorama és una imatge, no 3D: **no hi ha paral·laxi ni estèreo real** (el mateix pano als dos ulls; s'hi pot girar el cap però no moure'l). És el normal d'una visita 360 i no marejat per rotació, però no és «estar-hi».
+- **Risc d'accés al mòbil:** el giroscopi i WebXR exigeixen «context segur» (HTTPS). Obrir el `.html` des del mòbil com a fitxer local pot no funcionar (sobretot iOS). Cal **penjar-lo en un servidor HTTPS** (GitHub Pages, hosting propi…). Es pot incloure al tauler una guia «Com publicar-la». A provar amb un mòbil real.
+
+### 3.8 Ajustos de Render Studio per a cada 360 (revisat)
+Es guarden **a la pròpia escena del punt** (`extras["render_studio"]`, ja existent). Resultat:
+- Cada pano pot tenir el seu cel, paisatge, hora, llums, look i exposició.
+- **Flux:** «Edita el punt» recorda l'escena (com un clic a la pestanya) i obre la vista prèvia de Render Studio des d'aquell ull; l'usuari ajusta; «Actualitza el punt» fa l'`update` de l'escena (ja existeix al nucli) i hi queda desat.
+- **Coherència entre panos:** acció «Copia l'entorn d'aquest punt a tots» (copia només cel/HDRI/sol/hora, no la resta) i, a l'inrevés, «Fes servir l'entorn del primer punt» en crear-ne de nous.
+- **Memòria cau:** clau d'un pano = hash(model, ajustos de l'escena, posició, mida). Només es refan els panos canviats; l'HTML s'afegeix amb els que ja hi són.
+- Ja no cal cap capa de «base + diferències» ni conversió pròpia ajustos → feina: ho resol Render Studio.
+- Es desa tot al `.igz`; els fitxers externs (HDRI, textures) van per ruta, com ja fa Render Studio.
+
+## 4. Prototip (fase C) — què s'ha provat
+
+| Peça | Resultat |
+|---|---|
+| Model de prova (2 sales, porta de 1,2 m, taula, pilar) | creat per script a Blender 5.3 |
+| 2 panos 2048×1024, Cycles CPU, 32 mostres amb denoise | **≈ 24 s cadascun** (inclou arrencada de Blender) |
+| Mapa isomètric ortogonal amb parets tallades a 1 m | 2 s; punts projectats |
+| Enllaços per visibilitat | Sala 1 → Sala 2 (yaw 90°) i tornada (−90°), trobats sols |
+| HTML autònom | 0,23 MB; clar i fosc; funciona des de `file://` |
+| Verificat al navegador | el pano es veu amb l'orientació correcta; la fletxa «Sala 2» cau sobre la porta; clic → gir, fos, arribada a Sala 2 **mirant endavant**; mapa amb punt actiu; 1 etiqueta visible |
+
+**No verificat:** giroscopi i VR amb dispositius reals (només he simulat els esdeveniments d'orientació al navegador: la matemàtica de guinyada i inclinació surt bé, i el mode Cardboard es veu partit en dos ulls); **WebXR no s'ha pogut provar de cap manera** (no hi ha ulleres ni emulador), el codi és escrit però sense executar; execució a través del pipeline real de Render Studio (la projecció 360 hi és, però no l'he executada); model real amb textures (el temps d'un pano de 4096 en un model real serà de l'ordre de 1–3 min per punt en CPU, menys amb GPU: estimació, no mesura); tàctil i pessic (codi escrit, no provat); mòbils antics amb límit de textura de 4096; Safari/Firefox; WebP.
+
+## 5. Riscos
+
+1. **Temps de render:** 15 punts × 4096 ≈ 15–45 min en CPU. Mitigació: vista prèvia a 1024, cua en segon pla, reutilitzar l'export incremental (1,6 s) i desar només els punts canviats (clau = hash de model + punt).
+2. **Acoblament amb Render Studio (menys que abans, ara pel lot d'escenes):** es llegeixen els seus ajustos del document (`plugin_data`) i es crida el nucli; si Render Studio en canvia el format, cal seguir-lo (proves automàtiques de contracte).
+3. **Qualitat vs. mida de l'HTML** (40 MB): JPEG/WebP, mode carpeta.
+4. **Visor propi:** sense mipmaps/inèrcia/giroscopi; textura màx. 4096 a mòbils antics. Si apareix un problema seriós, Pannellum és el pla B (MIT).
+5. **Enllaços incorrectes** en models amb vidre/obertures sense geometria: l'usuari pot excloure/afegir; avís de graf desconnectat.
+6. **Interfície no investigada a fons:** com registra un tauler/eina amb marcadors 3D la safata (cal mirar Plant Studio/CTE abans de començar).
+7. Pano a l'**exterior**: cel/exposició, i l'«hora» de les ombres: depèn de `escena_pano`.
+
+## 6. Estimació (sessions de treball amb IA, ordre de magnitud)
+
+| Fase | Contingut | Sessions |
+|---|---|---|
+| 1 | dades + eina punts + marcadors + tauler bàsic | 3–4 |
+| 2 | render per lots a través de Render Studio, cua i caché, enllaços | 3 |
+| 3 | mapa des d'escena, etiquetes 3D, plantilles, HTML pulit, ajuda | 3 |
+| 3b | giroscopi/Cardboard/WebXR ajustats amb dispositius reals i publicació HTTPS | 1–2 |
+| 4 | proves amb model real, mòbil, publicació al catàleg | 2 |
+| **Total** | | **≈ 11–14** |
+
+## 7. Decisions que cal que prengui l'usuari
+1. Nom (Visita? Tour? Visita 360?) i si va com a extensió separada ara i es fon amb Render Studio després.
+2. Via (a) API a Render Studio o (b) directe.
+3. HTML únic o amb carpeta per defecte; JPEG o WebP.
+4. Si cal VR/giroscopi (aleshores Pannellum).
+5. Si es vol repo públic (`ingetrazo-visita`).
+
+## 8. Com refer el prototip
+```
+"C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup --python blender_panos.py -- <carpeta sortida>
+python crea_visita.py <carpeta sortida> clar|fosc
+```

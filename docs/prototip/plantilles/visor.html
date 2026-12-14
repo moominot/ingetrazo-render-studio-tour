@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{TITLE}}</title>
+<style>{{CSS}}</style></head>
+<body>
+<div id="stage"><canvas id="pano"></canvas><div id="marks"></div><div id="fade"></div>
+  <div id="bar"><button id="togg" title="Panell">☰</button><b id="pname"></b><button id="gyro" title="Giroscopi: mou el mòbil per mirar al voltant">⟳</button><button id="vr" title="Ulleres de cartró (Cardboard): posa el mòbil horitzontal">CB</button><button id="xrbtn" style="display:none" title="Ulleres de realitat virtual">VR</button><button id="full" title="Pantalla completa">⛶</button></div>
+  <div id="reticle" class="ret"></div><div id="reticle2" class="ret"></div><div id="msg"></div></div>
+<aside id="side">
+  <h1 id="ptitle"></h1><p class="sub" id="psub"></p><p id="pinfo"></p>
+  <div id="map"></div>
+  <h2>Vista</h2><p id="ptext"></p>
+</aside>
+<script>window.TOUR={{TOUR}};window.PANOS={{PANOS}};</script>
+<script>{{JS}}</script>
+</body></html>

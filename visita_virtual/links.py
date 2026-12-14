@@ -62,12 +62,46 @@ def _angle_between(u, v) -> float:
 
 # ---- Geometry in, ray casts --------------------------------------------------------------------
 
-def scene_triangles(scene):
-    """The scene's renderable triangles in world space as an ``(N, 3, 3)`` float array (what is shown: hidden groups stay out)."""
+#: Layer (tag) names that look like doors; the links see through them when the visit names no layers of its own.
+OPEN_WORDS = ("porta", "portes", "puerta", "puertas", "door", "doors", "portal")
+
+
+def default_open_layers(scene) -> list:
+    """The scene's layers whose name says «door»: what the links see through when the person has not chosen."""
+    out = []
+    for layer in getattr(scene, "layers", None) or []:
+        name = str(getattr(layer, "name", "") or "")
+        low = name.lower()
+        if any(w in low for w in OPEN_WORDS):
+            out.append(name)
+    return out
+
+
+def _layer_of(entity) -> str:
+    try:
+        from core.layers import layer_of
+        return str(layer_of(entity) or "")
+    except ImportError:
+        return str(getattr(entity, "layer", "") or "")
+
+
+def scene_triangles(scene, skip_layers=()):
+    """The scene's renderable triangles in world space as an ``(N, 3, 3)`` float array (what is shown: hidden groups stay out).
+    ``skip_layers``: names of layers (tags) left out, so that a ray goes through what is on them (a closed door that is a link, not a wall).
+    Only the loose geometry and each group or component as a whole are told by layer."""
     import numpy as np
     from formats.meshexport import export_triangles, world_faces
+    skip = {str(n) for n in (skip_layers or ()) if n}
     out = []
-    for face in world_faces(scene):
+    if skip and hasattr(scene, "loose_mesh"):
+        from formats.meshexport import _group_faces
+        faces = [f for f in scene.loose_mesh.faces if scene.entity_visible(f) and _layer_of(f) not in skip]
+        for g in getattr(scene, "groups", []):
+            if scene.entity_visible(g) and _layer_of(g) not in skip and not getattr(g, "billboard", False):
+                faces.extend(f for f, _a in _group_faces(g, scene))
+    else:
+        faces = world_faces(scene)
+    for face in faces:
         for a, b, c in export_triangles(face):
             out.append(((a.x(), a.y(), a.z()), (b.x(), b.y(), b.z()), (c.x(), c.y(), c.z())))
     return np.asarray(out, dtype=np.float64).reshape(-1, 3, 3)
@@ -144,7 +178,7 @@ class Geometry:
         return _numpy_first_hits(self.tris, origins, targets)
 
 
-def as_geometry(source, found=None, cancelled=None, numpy_max: int = NUMPY_MAX_TRIS) -> Geometry:
+def as_geometry(source, found=None, cancelled=None, numpy_max: int = NUMPY_MAX_TRIS, skip_layers=()) -> Geometry:
     """``source``: an ``(N, 3, 3)`` array of triangles, a ``.glb`` / ``.blend`` path, an IngeTrazo scene, or a :class:`Geometry`.
     A scene with more than ``numpy_max`` triangles is written as a GLB and cast with Blender."""
     if isinstance(source, Geometry):
@@ -153,8 +187,8 @@ def as_geometry(source, found=None, cancelled=None, numpy_max: int = NUMPY_MAX_T
         return Geometry(model=Path(source), found=found, cancelled=cancelled)
     if hasattr(source, "shape"):
         return Geometry(tris=source)
-    tris = scene_triangles(source)
-    if len(tris) <= numpy_max:
+    tris = scene_triangles(source, skip_layers)
+    if len(tris) <= numpy_max or skip_layers:      # (the Blender path casts on the whole model: with layers to skip numpy does it)
         return Geometry(tris=tris)
     from formats.gltf import save_glb
     from .blender import jobs
@@ -292,11 +326,13 @@ def build_links(eyes: dict, visible: set, manual: dict | None = None, excluded: 
 
 
 def compute_links(points, scene_geometry_or_blend, max_dist: float = 12.0, max_links: int = 4, found=None,
-                  cancelled=None) -> LinksResult:
+                  cancelled=None, open_layers=None) -> LinksResult:
     """``{point id: [Link]}`` for ``points`` (their ``eye``, ``links_manual``, ``links_excluded``) from the visibility between
     them on ``scene_geometry_or_blend`` (see :func:`as_geometry`). The result also carries ``warnings`` and ``proposed``."""
     eyes = {p.id: tuple(float(c) for c in p.eye) for p in points}
-    geom = as_geometry(scene_geometry_or_blend, found, cancelled)
+    if open_layers is None:
+        open_layers = default_open_layers(scene_geometry_or_blend)
+    geom = as_geometry(scene_geometry_or_blend, found, cancelled, skip_layers=open_layers)
     vis = visible_pairs(eyes, geom, max_dist)
     manual = {p.id: list(getattr(p, "links_manual", ()) or ()) for p in points}
     excluded = {p.id: list(getattr(p, "links_excluded", ()) or ()) for p in points}

@@ -31,7 +31,7 @@ def make_deps(calls: Calls | None = None, cancel_after=None, fail_map=False, isl
                 progress(i + 1, len(points), f"pano {p.name}")
         return out
 
-    def compute_links(points, scene, max_dist=12.0, max_links=4):
+    def compute_links(points, scene, max_dist=12.0, max_links=4, open_layers=None):
         calls.log.append(("links", max_dist, max_links))
         out = {p.id: [] for p in points}
         if island:

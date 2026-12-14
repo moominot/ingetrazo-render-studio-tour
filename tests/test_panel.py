@@ -390,3 +390,35 @@ def test_manifest_is_valid_for_the_real_builder(tmp_path):
         issues = [i for i in validate_manifest(m, assets) if i["code"] not in ("image_file", "image_format")]
         assert issues == [], issues
         assert m["title"] == "visita" and ("map" in m) == bool(pos)
+
+
+def test_manual_and_excluded_links_from_the_list(made):
+    panel, app, _ = made
+    click_floor(panel, 1.0, 1.0)
+    click_floor(panel, 5.0, 1.0)
+    click_floor(panel, 9.0, 1.0)
+    panel.list.setCurrentRow(0)
+    assert panel.links_list.count() == 2
+    assert all(panel.links_list.item(i).checkState() == Qt.PartiallyChecked for i in range(2))   # automatic
+    n = len(app.history.undo_stack)
+    panel.links_list.item(0).setCheckState(Qt.Checked)           # B: always
+    panel.links_list.item(1).setCheckState(Qt.Unchecked)         # C: never
+    assert len(app.history.undo_stack) == n + 2
+    first = P.data_of(P.point_views(app.scene)[0])
+    ids = [P.data_of(v)["id"] for v in P.point_views(app.scene)]
+    assert first["enllacos_manuals"] == [ids[1]] and first["enllacos_exclosos"] == [ids[2]]
+    pts = {p.id: p for p in P.points(app.scene)}
+    assert pts[ids[0]].links_manual == [ids[1]] and pts[ids[0]].links_excluded == [ids[2]]
+    panel.list.setCurrentRow(1)                                  # the other point shows its own
+    assert all(panel.links_list.item(i).checkState() == Qt.PartiallyChecked for i in range(2))
+
+
+def test_door_layers_are_kept_in_the_visit(made, tmp_path):
+    panel, app, calls = made
+    click_floor(panel)
+    panel.open_edit.setText("Portes, Finestres")
+    panel.open_edit.editingFinished.emit()
+    assert P.visit_data(app.scene)["open_layers"] == ["Portes", "Finestres"]
+    panel.open_edit.setText("")
+    panel.open_edit.editingFinished.emit()
+    assert not P.visit_data(app.scene)["open_layers"]

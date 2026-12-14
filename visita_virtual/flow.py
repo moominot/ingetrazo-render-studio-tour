@@ -40,6 +40,7 @@ class Options:
     quality: int = 85
     max_dist: float = 12.0
     max_links: int = 4
+    open_layers: list | None = None      # layers (tags) the links see through; None: the ones named like a door
     lang: str = "ca"
     mode: str = "single"
 
@@ -151,7 +152,7 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
     # links: 0.80 .. 0.85
     say(0.80, "Working out the links…")
     links = deps.compute_links(visit.points, getattr(app, "scene", None),
-                               max_dist=opts.max_dist, max_links=opts.max_links)
+                               max_dist=opts.max_dist, max_links=opts.max_links, open_layers=opts.open_layers)
     check()
     if hasattr(links, "warnings"):                    # the links module says it itself, in its own words
         result.warnings += [("{text}", {"text": str(w)}) for w in links.warnings]

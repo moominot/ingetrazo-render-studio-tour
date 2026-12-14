@@ -27,6 +27,15 @@ _TABLE = {
     "Eye height of the points you add from now on.": (
         "Alçada d'ull dels punts que afegeixis a partir d'ara.",
         "Altura de ojo de los puntos que añadas a partir de ahora."),
+    "Links from this point (click to change)": ("Enllaços des d'aquest punt (clica per canviar)", "Enlaces desde este punto (clic para cambiar)"),
+    "Half ticked: automatic (the points seen from here). Ticked: always linked. Empty: never linked.": (
+        "A mitges: automàtic (els punts que es veuen des d'aquí). Marcat: sempre enllaçat. Buit: mai enllaçat.",
+        "A medias: automático (los puntos que se ven desde aquí). Marcado: siempre enlazado. Vacío: nunca enlazado."),
+    "Automatic: layers named door, porta, puerta…": ("Automàtic: etiquetes que es diuen porta, door, puerta…", "Automático: etiquetas llamadas porta, door, puerta…"),
+    "Layers (tags) the links see through, separated by commas: a closed door on one of them is a way between two points, not a wall. The panoramas still show it.": (
+        "Etiquetes (capes) que els enllaços travessen, separades per comes: una porta tancada en una d'elles és un pas entre dos punts, no una paret. Els panorames la continuen mostrant.",
+        "Etiquetas (capas) que los enlaces atraviesan, separadas por comas: una puerta cerrada en una de ellas es un paso entre dos puntos, no una pared. Los panoramas la siguen mostrando."),
+    "Doors": ("Portes", "Puertas"),
     "Look from here": ("Mira des d'aquí", "Mira desde aquí"),
     "The 3D view goes to the eye of this point.": (
         "La vista 3D va a l'ull d'aquest punt.", "La vista 3D va al ojo de este punto."),

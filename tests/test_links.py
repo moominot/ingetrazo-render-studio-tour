@@ -196,3 +196,39 @@ def test_blender_backend_matches_numpy(house, tmp_path):
     assert got == ref
     anchors = [{"pos": (4.0, 0.4, 0.75), "text": "table"}, {"pos": (7.5, 1.0, 0.5), "text": "chest"}]
     assert links.project_tags(points, anchors, glb) == links.project_tags(points, anchors, links.scene_triangles(sc))
+
+
+# ---- layers the links see through, and manual links -----------------------------------------------
+
+def _door_scene(layer_name):
+    """A closed door (a group on ``layer_name``) in the way between x 0 and x 4."""
+    from core.group import Group
+    from core.layers import Layer
+    from core.mesh import Mesh
+    from core.scene import Scene
+    sc = Scene()
+    m = Mesh()
+    H.add_box(m, (1.9, -1.0, 0.0), (2.1, 1.0, 2.5), (0.5, 0.3, 0.2))
+    g = Group(m, name="Door")
+    g.layer = layer_name
+    sc.groups.append(g)
+    sc.layers.append(Layer(layer_name))
+    return sc
+
+
+def test_closed_door_on_a_door_layer_is_a_link():
+    sc = _door_scene("Porta")
+    points = pts(a=(0.0, 0.0, 1.6), b=(4.0, 0.0, 1.6))
+    assert links.default_open_layers(sc) == ["Porta"]
+    res = links.compute_links(points, sc)                       # by the name: the door is no wall
+    assert [l.to for l in res["a"]] == ["b"] and res.proposed == []
+    res = links.compute_links(points, sc, open_layers=[])       # told otherwise: it is a wall, the points are joined for reachability only
+    assert res.proposed == [("a", "b")]
+
+
+def test_other_layer_names_block():
+    sc = _door_scene("Paret")
+    points = pts(a=(0.0, 0.0, 1.6), b=(4.0, 0.0, 1.6))
+    assert links.default_open_layers(sc) == []
+    assert links.compute_links(points, sc).proposed == [("a", "b")]
+    assert links.compute_links(points, sc, open_layers=["Paret"]).proposed == []

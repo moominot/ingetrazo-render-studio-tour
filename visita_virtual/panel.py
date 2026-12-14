@@ -177,6 +177,22 @@ class VisitPanel(QWidget):
         form.addRow(tr("Eye height"), self.eye_box)
         box.addWidget(host)
 
+        box.addWidget(_caption(tr("Links from this point (click to change)")))
+        self.links_list = QListWidget()
+        self.links_list.setMinimumHeight(60)
+        self.links_list.setMaximumHeight(96)
+        self.links_list.setToolTip(tr(
+            "Half ticked: automatic (the points seen from here). Ticked: always linked. Empty: never linked."))
+        self.links_list.itemChanged.connect(lambda _i: self._commit_links())
+        box.addWidget(self.links_list)
+        self.open_edit = QLineEdit()
+        self.open_edit.setPlaceholderText(tr("Automatic: layers named door, porta, puerta…"))
+        self.open_edit.setToolTip(tr(
+            "Layers (tags) the links see through, separated by commas: a closed door on one of them is a way "
+            "between two points, not a wall. The panoramas still show it."))
+        self.open_edit.editingFinished.connect(lambda: self._commit_open_layers())
+        form.addRow(tr("Doors"), self.open_edit)
+
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(4)
@@ -351,6 +367,48 @@ class VisitPanel(QWidget):
         text = d.get("text") or ""
         if self.text_edit.toPlainText() != text and not self.text_edit.hasFocus():
             self.text_edit.setPlainText(text)
+
+        self._load_links(view, d)
+
+    def _load_links(self, view, d) -> None:
+        mine = d.get("id")
+        manual, excluded = set(d.get("enllacos_manuals") or ()), set(d.get("enllacos_exclosos") or ())
+        self.links_list.blockSignals(True)
+        self.links_list.clear()
+        for v in P.point_views(self.scene):
+            other = P.data_of(v)
+            if view is None or other.get("id") == mine:
+                continue
+            item = QListWidgetItem(other.get("nom") or v.name)
+            item.setData(Qt.UserRole, other.get("id"))
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable | Qt.ItemIsUserTristate)
+            oid = other.get("id")
+            item.setCheckState(Qt.Checked if oid in manual else Qt.Unchecked if oid in excluded
+                               else Qt.PartiallyChecked)
+            self.links_list.addItem(item)
+        self.links_list.blockSignals(False)
+        names = P.visit_data(self.scene).get("open_layers")
+        text = ", ".join(names) if names else ""
+        if self.open_edit.text() != text and not self.open_edit.hasFocus():
+            self.open_edit.setText(text)
+
+    def _commit_links(self) -> None:
+        view = self._current_view()
+        if view is None or self._loading:
+            return
+        manual, excluded = [], []
+        for i in range(self.links_list.count()):
+            item = self.links_list.item(i)
+            state = item.checkState()
+            (manual if state == Qt.Checked else excluded if state == Qt.Unchecked else []).append(item.data(Qt.UserRole))
+        if P.set_point(self.history, self.scene, view, links_manual=manual, links_excluded=excluded):
+            self._done()
+
+    def _commit_open_layers(self) -> None:
+        if self._loading:
+            return
+        names = [n.strip() for n in self.open_edit.text().split(",") if n.strip()]
+        self._commit_visit("open_layers", names or None)
 
     def _refresh_map(self, scene) -> None:
         mv = P.map_view(scene)
@@ -632,7 +690,8 @@ class VisitPanel(QWidget):
         opts = flow.Options(out_dir=Path(self.settings.out_dir), file_name=d.get("file_name") or "visita.html",
                             size=int(d.get("size") or 2048), theme=theme, css_extra=css,
                             quality=int(self.settings.quality), max_dist=float(self.settings.max_dist),
-                            max_links=int(self.settings.max_links), lang=self._lang())
+                            max_links=int(self.settings.max_links), lang=self._lang(),
+                            open_layers=d.get("open_layers") or None)
         self._cancel.clear()
         deps, app = self.deps, self.app
 

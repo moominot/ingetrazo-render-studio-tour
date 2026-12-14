@@ -186,10 +186,10 @@ class VisitPanel(QWidget):
         self.links_list.itemChanged.connect(lambda _i: self._commit_links())
         box.addWidget(self.links_list)
         self.open_edit = QLineEdit()
-        self.open_edit.setPlaceholderText(tr("Automatic: layers named door, porta, puerta…"))
+        self.open_edit.setPlaceholderText(tr("Automatic: BIM doors and layers named door, porta, puerta…"))
         self.open_edit.setToolTip(tr(
-            "Layers (tags) the links see through, separated by commas: a closed door on one of them is a way "
-            "between two points, not a wall. The panoramas still show it."))
+            "Extra layers the links see through, separated by commas (what is tagged IfcDoor in the BIM panel always "
+            "is): a closed door is a way between two points, not a wall. The panoramas still show it."))
         self.open_edit.editingFinished.connect(lambda: self._commit_open_layers())
         form.addRow(tr("Doors"), self.open_edit)
 

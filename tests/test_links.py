@@ -232,3 +232,19 @@ def test_other_layer_names_block():
     assert links.default_open_layers(sc) == []
     assert links.compute_links(points, sc).proposed == [("a", "b")]
     assert links.compute_links(points, sc, open_layers=["Paret"]).proposed == []
+
+
+def test_bim_door_is_a_link_without_naming_any_layer():
+    from core.group import Group
+    from core.mesh import Mesh
+    from core.scene import Scene
+    sc = Scene()
+    m = Mesh()
+    H.add_box(m, (1.9, -1.0, 0.0), (2.1, 1.0, 2.5), (0.5, 0.3, 0.2))
+    g = Group(m, name="Door")
+    g.ifc = {"class": "IfcDoor", "name": "D1"}
+    sc.groups.append(g)
+    points = pts(a=(0.0, 0.0, 1.6), b=(4.0, 0.0, 1.6))
+    assert links.compute_links(points, sc).proposed == []                 # tagged IfcDoor: no wall
+    g.ifc = {"class": "IfcWall", "name": "W"}
+    assert links.compute_links(points, sc).proposed == [("a", "b")]       # any other class blocks

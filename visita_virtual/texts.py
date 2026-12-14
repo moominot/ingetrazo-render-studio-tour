@@ -31,10 +31,10 @@ _TABLE = {
     "Half ticked: automatic (the points seen from here). Ticked: always linked. Empty: never linked.": (
         "A mitges: automàtic (els punts que es veuen des d'aquí). Marcat: sempre enllaçat. Buit: mai enllaçat.",
         "A medias: automático (los puntos que se ven desde aquí). Marcado: siempre enlazado. Vacío: nunca enlazado."),
-    "Automatic: layers named door, porta, puerta…": ("Automàtic: etiquetes que es diuen porta, door, puerta…", "Automático: etiquetas llamadas porta, door, puerta…"),
-    "Layers (tags) the links see through, separated by commas: a closed door on one of them is a way between two points, not a wall. The panoramas still show it.": (
-        "Etiquetes (capes) que els enllaços travessen, separades per comes: una porta tancada en una d'elles és un pas entre dos punts, no una paret. Els panorames la continuen mostrant.",
-        "Etiquetas (capas) que los enlaces atraviesan, separadas por comas: una puerta cerrada en una de ellas es un paso entre dos puntos, no una pared. Los panoramas la siguen mostrando."),
+    "Automatic: BIM doors and layers named door, porta, puerta…": ("Automàtic: portes BIM i etiquetes que es diuen porta, door, puerta…", "Automático: puertas BIM y etiquetas llamadas porta, door, puerta…"),
+    "Extra layers the links see through, separated by commas (what is tagged IfcDoor in the BIM panel always is): a closed door is a way between two points, not a wall. The panoramas still show it.": (
+        "Etiquetes (capes) extra que els enllaços travessen, separades per comes (el que està marcat IfcDoor al tauler BIM sempre ho fa): una porta tancada és un pas entre dos punts, no una paret. Els panorames la continuen mostrant.",
+        "Etiquetas (capas) extra que los enlaces atraviesan, separadas por comas (lo marcado IfcDoor en el panel BIM siempre lo hace): una puerta cerrada es un paso entre dos puntos, no una pared. Los panoramas la siguen mostrando."),
     "Doors": ("Portes", "Puertas"),
     "Look from here": ("Mira des d'aquí", "Mira desde aquí"),
     "The 3D view goes to the eye of this point.": (

@@ -66,6 +66,25 @@ def _angle_between(u, v) -> float:
 OPEN_WORDS = ("porta", "portes", "puerta", "puertas", "door", "doors", "portal")
 
 
+#: BIM classes (IFC) the links always see through: a door tagged in the BIM panel, closed or not, is a way between two points.
+OPEN_IFC_CLASSES = ("IfcDoor",)
+
+
+def _bim_class(entity) -> str:
+    """The IFC class an entity carries (a group's ``ifc``, a face's ``attrs['ifc']``), or ''."""
+    tag = getattr(entity, "ifc", None)
+    if tag is None:
+        attrs = getattr(entity, "attrs", None)
+        tag = attrs.get("ifc") if isinstance(attrs, dict) or hasattr(attrs, "get") else None
+    if isinstance(tag, dict):
+        return str(tag.get("class") or "")
+    return str(tag or "")
+
+
+def _is_open(entity, skip_layers, skip_classes) -> bool:
+    return _layer_of(entity) in skip_layers or _bim_class(entity) in skip_classes
+
+
 def default_open_layers(scene) -> list:
     """The scene's layers whose name says «door»: what the links see through when the person has not chosen."""
     out = []
@@ -85,20 +104,22 @@ def _layer_of(entity) -> str:
         return str(getattr(entity, "layer", "") or "")
 
 
-def scene_triangles(scene, skip_layers=()):
+def scene_triangles(scene, skip_layers=(), skip_classes=OPEN_IFC_CLASSES):
     """The scene's renderable triangles in world space as an ``(N, 3, 3)`` float array (what is shown: hidden groups stay out).
     ``skip_layers``: names of layers (tags) left out, so that a ray goes through what is on them (a closed door that is a link, not a wall).
-    Only the loose geometry and each group or component as a whole are told by layer."""
+    ``skip_classes``: the same for BIM (IFC) classes: by default what is tagged ``IfcDoor`` in the BIM panel.
+    Only the loose geometry and each group or component as a whole are told by layer or class."""
     import numpy as np
     from formats.meshexport import export_triangles, world_faces
     skip = {str(n) for n in (skip_layers or ()) if n}
+    classes = {str(c) for c in (skip_classes or ()) if c}
     out = []
-    if skip and hasattr(scene, "loose_mesh"):
+    if (skip or classes) and hasattr(scene, "loose_mesh"):
         from formats.meshexport import _group_faces
-        faces = [f for f in scene.loose_mesh.faces if scene.entity_visible(f) and _layer_of(f) not in skip]
+        faces = [f for f in scene.loose_mesh.faces if scene.entity_visible(f) and not _is_open(f, skip, classes)]
         for g in getattr(scene, "groups", []):
-            if scene.entity_visible(g) and _layer_of(g) not in skip and not getattr(g, "billboard", False):
-                faces.extend(f for f, _a in _group_faces(g, scene))
+            if scene.entity_visible(g) and not _is_open(g, skip, classes) and not getattr(g, "billboard", False):
+                faces.extend(f for f, _a in _group_faces(g, scene) if _bim_class(f) not in classes)
     else:
         faces = world_faces(scene)
     for face in faces:
@@ -188,7 +209,7 @@ def as_geometry(source, found=None, cancelled=None, numpy_max: int = NUMPY_MAX_T
     if hasattr(source, "shape"):
         return Geometry(tris=source)
     tris = scene_triangles(source, skip_layers)
-    if len(tris) <= numpy_max or skip_layers:      # (the Blender path casts on the whole model: with layers to skip numpy does it)
+    if len(tris) <= numpy_max * 4:      # (the Blender path casts on the whole model, doors included: numpy goes further so that they can be left out)
         return Geometry(tris=tris)
     from formats.gltf import save_glb
     from .blender import jobs

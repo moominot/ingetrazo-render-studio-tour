@@ -1,0 +1,402 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The points of a visit: IngeTrazo scenes in the «Visita virtual» folder.
+
+A point is a scene (``SavedView``) whose ``extras["ingetrazo_visita"]`` says
+``punt: true``; the camera of the scene is the eye. The data of the whole
+visit (title, theme, order…) lives in ``scene.plugin_data["ingetrazo_visita"]``.
+
+Everything that changes the document goes through :class:`VisitCommand`, so
+one action is one undo step however many things it touches (scenes, folder,
+visit data, the section plane of the map).
+"""
+from __future__ import annotations
+
+import copy
+import json
+import math
+
+from core.history import Command
+
+from .model import EXTRAS_KEY, FOLDER, Point, Visit
+from .texts import tr
+
+KEY = EXTRAS_KEY
+DEFAULT_EYE = 1.6
+RS_KEY = "render_studio"
+
+
+# ---- Reading --------------------------------------------------------------------------
+def data_of(view) -> dict:
+    """The visit's data of a scene (``{}`` when the scene is none of ours)."""
+    d = (getattr(view, "extras", None) or {}).get(KEY)
+    return d if isinstance(d, dict) else {}
+
+
+def is_point(view) -> bool:
+    return bool(data_of(view).get("punt"))
+
+
+def is_map(view) -> bool:
+    return bool(data_of(view).get("mapa"))
+
+
+def visit_data(scene) -> dict:
+    """What the document keeps of the visit (a copy)."""
+    raw = (getattr(scene, "plugin_data", None) or {}).get(KEY)
+    return json.loads(json.dumps(raw)) if isinstance(raw, dict) else {}
+
+
+def eye_of(view) -> tuple:
+    """Where the eye of the scene is, as ``OrbitCamera.eye`` says it."""
+    cp, sp = math.cos(view.pitch), math.sin(view.pitch)
+    cy, sy = math.cos(view.yaw), math.sin(view.yaw)
+    t, d = view.target, view.distance
+    return (t[0] + d * cp * cy, t[1] + d * cp * sy, t[2] + d * sp)
+
+
+def point_views(scene) -> list:
+    """The scenes that are points, in the visit's order (the order of the
+    scene list for any the order does not name)."""
+    views = [v for v in scene.saved_views if is_point(v)]
+    order = [i for i in visit_data(scene).get("order", []) if isinstance(i, str)]
+    rank = {pid: n for n, pid in enumerate(order)}
+    return sorted(views, key=lambda v: rank.get(data_of(v).get("id"), len(rank)))
+
+
+def map_view(scene):
+    return next((v for v in scene.saved_views if is_map(v)), None)
+
+
+def to_point(view) -> Point:
+    d = data_of(view)
+    return Point(id=str(d.get("id") or view.name), name=str(d.get("nom") or view.name),
+                 scene_name=view.name, eye=eye_of(view), text=str(d.get("text") or ""),
+                 links_manual=list(d.get("enllacos_manuals") or []),
+                 links_excluded=list(d.get("enllacos_exclosos") or []))
+
+
+def points(scene) -> list:
+    return [to_point(v) for v in point_views(scene)]
+
+
+def to_visit(scene) -> Visit:
+    d = visit_data(scene)
+    mv = map_view(scene)
+    return Visit(title=str(d.get("title", "")), subtitle=str(d.get("subtitle", "")),
+                 info=str(d.get("info", "")), theme=str(d.get("theme", "clar")),
+                 map_scene=mv.name if mv is not None else "", points=points(scene),
+                 tags=dict(d.get("tags") or {}))
+
+
+def has_render_studio(view) -> bool:
+    return isinstance((getattr(view, "extras", None) or {}).get(RS_KEY), dict)
+
+
+# ---- The one undo step ----------------------------------------------------------------
+def _state(scene) -> dict:
+    data = getattr(scene, "plugin_data", None) or {}
+    return {
+        "views": list(scene.saved_views),
+        "dicts": [(v, dict(v.__dict__)) for v in scene.saved_views],
+        "folders": list(getattr(scene, "scene_folders", None) or []),
+        "data": json.loads(json.dumps(data[KEY])) if KEY in data else None,
+        "planes": [(p, p.active) for p in getattr(scene, "section_planes", [])],
+    }
+
+
+def _restore(scene, st: dict) -> None:
+    for v, d in st["dicts"]:
+        v.__dict__.clear()
+        v.__dict__.update(d)
+    scene.saved_views[:] = st["views"]
+    if hasattr(scene, "scene_folders"):
+        scene.scene_folders = list(st["folders"])
+    if st["data"] is None:
+        scene.plugin_data.pop(KEY, None)
+    else:
+        scene.plugin_data[KEY] = json.loads(json.dumps(st["data"]))
+    if hasattr(scene, "section_planes"):
+        scene.section_planes[:] = [p for p, _a in st["planes"]]
+        for p, active in st["planes"]:
+            p.active = active
+        if hasattr(scene, "bump_sections"):
+            scene.bump_sections()
+
+
+class VisitCommand(Command):
+    """``mutate(scene)`` as ONE undo step: scenes, their data, the folder, the
+    visit's data and the section plane all go back together."""
+
+    keeps_paint = True
+    keeps_groups = True
+
+    def __init__(self, mutate) -> None:
+        self.mutate = mutate
+        self._before = None
+        self._after = None
+
+    def do(self, scene) -> None:
+        if self._after is None:
+            self._before = _state(scene)
+            try:
+                self.mutate(scene)
+            except Exception:
+                _restore(scene, self._before)
+                raise
+            self._after = _state(scene)
+        else:
+            _restore(scene, self._after)
+        scene.version += 1
+
+    def undo(self, scene) -> None:
+        _restore(scene, self._before)
+        scene.version += 1
+
+
+def run(history, mutate) -> bool:
+    """Execute ``mutate`` as one undo step; False when it failed."""
+    return bool(history.execute(VisitCommand(mutate)))
+
+
+# ---- Small helpers ---------------------------------------------------------------------
+def unique_scene_name(scene, base: str) -> str:
+    taken = {v.name for v in scene.saved_views}
+    if base not in taken:
+        return base
+    n = 2
+    while f"{base} {n}" in taken:
+        n += 1
+    return f"{base} {n}"
+
+
+def _ensure_folder(scene) -> None:
+    """The folder «Visita virtual» really exists in the document (the Scenes tab shows it), and the
+    scenes are in the tree's order; undone together with whatever called this."""
+    from core import scene_folders as SF
+    if FOLDER not in (getattr(scene, "scene_folders", None) or []):
+        if FOLDER in SF.folders_of(scene):          # only named by a scene: list it, keep the name
+            scene.scene_folders = SF.folders_of(scene)
+        else:
+            SF.add_folder(scene, FOLDER)
+    SF.sync_order(scene)
+
+
+def _next_id(scene) -> str:
+    taken = {data_of(v).get("id") for v in scene.saved_views}
+    n = 1
+    while f"p{n}" in taken:
+        n += 1
+    return f"p{n}"
+
+
+def _put_data(scene, **fields) -> None:
+    data = visit_data(scene)
+    data.update(fields)
+    scene.plugin_data[KEY] = data
+
+
+def _set_extras(view, **fields) -> None:
+    """Our data in the scene, in a NEW dict (the undo keeps the old one)."""
+    extras = dict(view.extras)
+    extras[KEY] = {**data_of(view), **fields}
+    view.extras = extras
+
+
+def force_360(view) -> bool:
+    """The scene's Render Studio settings say «360° panorama»; False when
+    Render Studio left nothing in the scene (it is not here)."""
+    rs = view.extras.get(RS_KEY)
+    if not isinstance(rs, dict):
+        return False
+    out = dict(rs.get("output") or {})
+    out["projection"] = "360"
+    extras = dict(view.extras)
+    extras[RS_KEY] = {**rs, "output": out}
+    view.extras = extras
+    return True
+
+
+def heading(camera) -> tuple:
+    """The way the camera looks, level (x, y); +Y when it looks straight down."""
+    f = camera.forward()
+    flat = math.hypot(f.x(), f.y())
+    return (f.x() / flat, f.y() / flat) if flat > 0.15 else (0.0, 1.0)
+
+
+def eye_camera(camera, eye, direction):
+    """A copy of ``camera`` put at ``eye`` looking along ``direction``, in
+    perspective, for a scene to keep (the live camera is not touched)."""
+    from PySide6.QtGui import QVector3D
+    cam = copy.copy(camera)
+    try:
+        cam.locked = False
+        cam.lock_parts = frozenset()
+    except AttributeError:
+        pass
+    dx, dy, dz = direction
+    n = math.sqrt(dx * dx + dy * dy + dz * dz) or 1.0
+    dx, dy, dz = dx / n, dy / n, dz / n
+    cam.perspective = True
+    cam.two_point = False
+    cam.distance = 1.0
+    cam.pitch = max(-math.radians(89), min(math.radians(89), math.asin(max(-1.0, min(1.0, -dz)))))
+    cam.yaw = math.atan2(-dy, -dx) if abs(math.cos(cam.pitch)) > 1e-9 else getattr(camera, "yaw", 0.0)
+    cam.target = QVector3D(eye[0] + dx, eye[1] + dy, eye[2] + dz)
+    return cam
+
+
+# ---- Making and changing points --------------------------------------------------------
+def add_point(history, scene, camera, base, look_at=None, alt=DEFAULT_EYE, name=None, style=None):
+    """A new point standing at ``base`` (a point on the floor) with the eye
+    ``alt`` above it, looking at ``look_at`` or level along the camera's
+    heading. Returns the scene made (``None`` if it failed)."""
+    from core.saved_views import SavedView
+    made = []
+    eye = (base[0], base[1], base[2] + alt)
+    if look_at is not None and math.dist(look_at, eye) > 1e-6:
+        direction = (look_at[0] - eye[0], look_at[1] - eye[1], look_at[2] - eye[2])
+    else:
+        hx, hy = heading(camera)
+        direction = (hx, hy, 0.0)
+
+    def mutate(sc):
+        pid = _next_id(sc)
+        n = len(point_views(sc)) + 1
+        label = name or tr("Point {n}", n=n)
+        cam = eye_camera(camera, eye, direction)
+        view = SavedView.capture(unique_scene_name(sc, label), sc, cam, style)
+        view.folder = FOLDER
+        _set_extras(view, punt=True, id=pid, nom=label, text="", alt_ull=float(alt), orientacio=0,
+                    enllacos_manuals=[], enllacos_exclosos=[])
+        force_360(view)
+        sc.saved_views.append(view)
+        _ensure_folder(sc)
+        _put_data(sc, order=[*visit_data(sc).get("order", []), pid])
+        made.append(view)
+
+    return made[0] if run(history, mutate) and made else None
+
+
+def move_point(history, scene, view, camera, style=None) -> bool:
+    """The scene takes the live view as its own (its eye, layers, style and
+    Render Studio settings) and stays a 360° point."""
+    def mutate(sc):
+        cam = eye_camera(camera, tuple(camera.eye().toTuple()), tuple(camera.forward().toTuple()))
+        view.recapture(sc, cam, style)
+        force_360(view)
+    return run(history, mutate)
+
+
+def update_point(history, scene, view, camera, style=None) -> bool:
+    """The scene keeps its eye and takes the live settings (layers, style,
+    shadows, Render Studio)."""
+    def mutate(sc):
+        keep = view.camera_state()
+        view.recapture(sc, camera, style)
+        view.set_camera_state(keep)
+        force_360(view)
+    return run(history, mutate)
+
+
+def set_point(history, scene, view, name=None, text=None, links_manual=None, links_excluded=None) -> bool:
+    """New name (the scene is renamed too, kept unique) and/or text."""
+    def mutate(sc):
+        fields = {}
+        if name is not None and name.strip():
+            fields["nom"] = name.strip()
+            if view.name != name.strip():
+                view.name = unique_scene_name(sc, name.strip())
+        if text is not None:
+            fields["text"] = text
+        if links_manual is not None:
+            fields["enllacos_manuals"] = list(links_manual)
+        if links_excluded is not None:
+            fields["enllacos_exclosos"] = list(links_excluded)
+        _set_extras(view, **fields)
+    return run(history, mutate)
+
+
+def remove_point(history, scene, view) -> bool:
+    def mutate(sc):
+        pid = data_of(view).get("id")
+        sc.saved_views[:] = [v for v in sc.saved_views if v is not view]
+        _put_data(sc, order=[i for i in visit_data(sc).get("order", []) if i != pid])
+    return run(history, mutate)
+
+
+def move_in_order(history, scene, view, step: int) -> bool:
+    ids = [data_of(v).get("id") for v in point_views(scene)]
+    pid = data_of(view).get("id")
+    if pid not in ids:
+        return False
+    at, to = ids.index(pid), ids.index(pid) + step
+    if not 0 <= to < len(ids):
+        return False
+    ids.insert(to, ids.pop(at))
+    return run(history, lambda sc: _put_data(sc, order=ids))
+
+
+# ---- The visit's own data --------------------------------------------------------------
+def set_visit(history, scene, **fields) -> bool:
+    """Title, subtitle, info, theme, export settings… (a changed value only)."""
+    current = visit_data(scene)
+    if all(current.get(k) == v for k, v in fields.items()):
+        return True
+    return run(history, lambda sc: _put_data(sc, **fields))
+
+
+# ---- The map ---------------------------------------------------------------------------
+def make_map(history, scene, camera, eye_z=None, alt=DEFAULT_EYE, style=None, name=None):
+    """A map scene: isometric, parallel, the model cut at eye height by a
+    section plane (the model's active one; it is made here and goes with the
+    undo). Returns the scene (``None`` if it failed)."""
+    from PySide6.QtGui import QVector3D
+    from core.saved_views import SavedView
+    made = []
+
+    def mutate(sc):
+        lo, hi = sc.bounds()
+        cam = copy.copy(camera)
+        try:
+            cam.locked, cam.lock_parts = False, frozenset()
+        except AttributeError:
+            pass
+        cam.set_view("iso")
+        cam.perspective = False
+        cam.two_point = False
+        if lo is not None:
+            cam.fit_box(lo, hi)
+        zs = [eye_of(v)[2] for v in point_views(sc)]
+        z = eye_z if eye_z is not None else (min(zs) if zs else ((lo.z() if lo is not None else 0.0) + alt))
+        try:
+            from core.section import SectionPlane
+            plane = SectionPlane(QVector3D(0, 0, z), QVector3D(0, 0, 1), name="Visita virtual")
+            sc.section_planes.append(plane)
+            sc.set_active_section(plane)
+            if hasattr(sc, "bump_sections"):
+                sc.bump_sections()
+        except Exception:  # noqa: BLE001 - no sections in this IngeTrazo: the map goes without the cut
+            pass
+        for v in sc.saved_views:
+            if is_map(v):
+                _set_extras(v, mapa=False)
+        view = SavedView.capture(unique_scene_name(sc, name or tr("Map")), sc, cam, style)
+        view.folder = FOLDER
+        _set_extras(view, mapa=True)
+        sc.saved_views.append(view)
+        _ensure_folder(sc)
+        _put_data(sc, map_scene=view.name)
+        made.append(view)
+
+    return made[0] if run(history, mutate) and made else None
+
+
+def choose_map(history, scene, view) -> bool:
+    """An existing scene is the map from now on."""
+    def mutate(sc):
+        for v in sc.saved_views:
+            if is_map(v) and v is not view:
+                _set_extras(v, mapa=False)
+        _set_extras(view, mapa=True)
+        _put_data(sc, map_scene=view.name)
+    return run(history, mutate)

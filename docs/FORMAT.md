@@ -1,0 +1,110 @@
+# Format de la visita (manifest) i del visor
+
+El manifest és un JSON que descriu la visita. `visita_virtual.export.build.build_html(manifest, assets, out_path, theme, css_extra, image_format, quality, mode)` el valida i genera el visor. El visor només necessita aquest format: no depèn d'IngeTrazo ni de Blender.
+
+## 1. Manifest
+
+```json
+{
+  "lang": "ca",
+  "title": "Casa d'exemple",
+  "subtitle": "Visita virtual",
+  "info": "Text del projecte, en una o més línies.",
+  "start": "p1",
+  "start_yaw": 0,
+  "map": {"image": true, "north": 0},
+  "points": [
+    {"id": "p1", "name": "Entrada", "text": "Text d'aquesta vista.",
+     "map": [0.38, 0.36],
+     "links": [{"to": "p2", "yaw": 90, "pitch": 0, "dist": 5.0}],
+     "tags":  [{"yaw": 0, "pitch": 4, "text": "Pintura plàstica", "icon": "material"}]}
+  ]
+}
+```
+
+| Camp | Tipus | Obligatori | Notes |
+|---|---|---|---|
+| `title` | text | **sí** | Títol del projecte (també `<title>` de la pàgina). |
+| `lang` | `"ca"`, `"es"`, `"en"` | no (def. `en`) | Idioma dels textos **del visor** (botons, llistes). Els textos de l'usuari van tal com els escriu. |
+| `subtitle`, `info` | text | no | Sota el títol, al panell lateral. |
+| `start` | id de punt | no | Punt inicial (def. el primer). Un `#id` a l'adreça de l'HTML també l'obre (enllaç directe). |
+| `start_yaw` | graus | no | Orientació inicial del primer punt. |
+| `map` | `{"image": true, "north": graus}` | no | Si és present, cal l'asset `"__map"`. `north` (opcional): mostra una brúixola «N» girada aquests graus (horari, 0 = amunt a la imatge). `true` també s'accepta. |
+| `points` | llista | **sí**, no buida | Ordre = ordre de la llista de punts. |
+
+### Punt (`points[i]`)
+
+| Camp | Tipus | Obligatori | Notes |
+|---|---|---|---|
+| `id` | text | **sí** | Únic. Clau dels `assets` i dels enllaços. |
+| `name` | text | no (def. `id`) | Nom visible (barra, mapa, fletxes). |
+| `text` | text | no | Text de la vista (panell lateral). |
+| `map` | `[x, y]` | no | Posició sobre la imatge del mapa, **normalitzada 0..1** (0,0 = cantonada superior esquerra). Sense `map` el punt no surt al mapa però sí a la llista. |
+| `links` | llista | no | Fletxes cap a altres punts. |
+| `tags` | llista | no | Etiquetes sobre el pano. |
+
+**Enllaç** `{"to", "yaw", "pitch"?, "dist"?}`: `to` = id existent (no el mateix punt); `yaw`/`pitch` = direcció de l'altre punt vista des d'aquest; `dist` = metres (informatiu). La fletxa es dibuixa uns 8° per sota de la direcció (al terra). En arribar a l'altre punt, la mirada surt orientada com `yaw` (mirant endavant).
+
+**Etiqueta** `{"yaw", "pitch", "text", "icon"?}`: un punt sobre el pano amb text (es veu en passar-hi el ratolí, en tocar-lo o quan és prop del centre). `icon` opcional: `info`, `material`, `door`, `window`, `light`, `plant`, `stairs`, `star`. Per a l'etiqueta d'un material, `icon: "material"` i `text` amb el nom.
+
+### Convenció d'angles
+- **yaw** en graus: 0 = +Y del model (el «nord»), creix en sentit horari vist des de dalt (90 = +X). Qualsevol valor; es normalitza.
+- **pitch** en graus: 0 = horitzó, + amunt, −90..90.
+- El **pano** és equirectangular 2:1; el centre de la imatge és yaw 0 / pitch 0 i el yaw creix cap a la dreta (mateix resultat que la càmera `PANO/EQUIRECTANGULAR` de Blender/Render Studio amb la càmera mirant a +Y).
+
+## 2. Assets
+
+`assets = {point_id: ruta_imatge, "__map": ruta_mapa}`. JPEG, PNG o WebP (es detecta pel contingut). Una imatge de punt que falta, o el mapa si `map` hi és, és un error.
+
+- `image_format="jpeg"|"webp"`, `quality=85`: si la imatge ja té aquest format s'incrusta **tal com és** (no es torna a comprimir). Només es converteix si cal i hi ha **Pillow** (opcional); sense Pillow s'incrusta tal com és (i avisa si es demanava WebP). `recompress=True` força tornar a comprimir amb `quality`.
+- Mida de l'HTML ≈ 1,33 × suma dels JPEG (base64). El visor redueix la textura si el dispositiu no suporta imatges tan grans.
+
+## 3. Sortida
+
+- `mode="single"` (per defecte): **un sol `.html`** amb visor, CSS, manifest i imatges (`data:`). S'obre des de `file://`.
+- `mode="folder"`: l'HTML + `panos/NNN-id.js` (cada imatge dins un script que es carrega quan cal: més àgil amb visites grans). El `panos/` ha d'anar al costat de l'HTML.
+
+## 4. Validació
+
+`build_html` llança `ManifestError` (subclasse de `ValueError`) **amb tots els problemes alhora**, sense escriure res. `error.issues` és una llista de `{"code","point","field","message"}` (el `code` és estable i es pot traduir; el missatge és en anglès). `validate_manifest(manifest, assets=None)` torna només la llista. Codis: `manifest_not_object`, `title_missing`, `lang_unknown`, `points_missing`, `point_not_object`, `point_id_missing`, `point_duplicate`, `start_unknown`, `map_invalid`, `map_pos_invalid`, `map_pos_range`, `link_not_object`, `link_unknown`, `link_self`, `not_number`, `not_text`, `pitch_range`, `tag_not_object`, `tag_angles`, `tag_icon`, `image_missing`, `image_file`, `image_format`, `map_image_missing`, `map_image_file`.
+
+## 5. Temes i CSS propi
+
+`theme="clar"` o `"fosc"` (fitxers `export/templates/tema-clar.css|tema-fosc.css`). `theme="custom"` parteix del clar i afegeix el teu CSS (`css_extra`); `css_extra` també es pot donar amb clar/fosc. El teu CSS va **al final**, així que guanya.
+
+Tot l'aspecte surt de variables a `:root`:
+
+| Variable | Què és | Clar per defecte |
+|---|---|---|
+| `--bg` | fons del panell lateral i de la pàgina | `#f4f2ee` |
+| `--fg` | color del text | `#24211d` |
+| `--muted` | text secundari (subtítol, encapçalaments) | `#6f6a63` |
+| `--accent` | color destacat: fletxes, punts del mapa, botons actius | `#b4521e` |
+| `--on-accent` | text/icona sobre l'accent | `#fff` |
+| `--panel` | fons de les barres i etiquetes sobre el pano (admet transparència) | `#fffffff0` |
+| `--border` | línies divisòries | `#8883` |
+| `--radius` | arrodoniment | `10px` |
+| `--font` | tipus de lletra | `system-ui, …` |
+| `--side` | amplada del panell lateral | `300px` |
+
+Exemple de tema propi (`mi-tema.css`):
+
+```css
+:root{ --bg:#0f2a1f; --fg:#eef5ef; --muted:#9db8a6; --accent:#7bd389; --on-accent:#0f2a1f;
+       --panel:#14382af0; --radius:4px; --font:Georgia,serif; --side:340px }
+```
+
+Els ids principals que es poden retocar amb CSS: `#side`, `#bar`, `#map`, `.dot`, `.link`, `.tag`, `#plist`.
+
+## 6. Visor
+
+Navegació: arrossegar (ratolí/dit, amb una mica d'inèrcia), roda o pessic (zoom), fletxes del teclat, `+`/`−`, `F` (pantalla completa), `M` (panell). Fletxes d'enllaç al terra amb el nom → clic = gir, fos i arribada mirant endavant. Mapa clicable amb el punt actual ressaltat. Botons: panell, giroscopi i Cardboard (només en dispositius tàctils), VR (només si el navegador detecta unes ulleres), pantalla completa. Sense WebGL es mostra la imatge plana i la llista de punts.
+
+Giroscopi, Cardboard i WebXR demanen **HTTPS** (o `localhost`) al mòbil: des d'un fitxer local poden no funcionar, sobretot a iOS. Cardboard: pantalla partida amb distorsió de lent, cercle a terra a cada enllaç; mirar-lo 1,4 s o tocar la pantalla hi viatja. El mateix a WebXR.
+
+## 7. Prova ràpida
+
+```
+python docs/exemples/genera_exemple.py <carpeta>     # panos sintètics (numpy + Pillow, només per a l'exemple)
+python docs/exemples/construeix.py <carpeta> docs/exemples
+```

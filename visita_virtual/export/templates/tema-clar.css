@@ -1,0 +1,2 @@
+/* Light theme. Variables documented in docs/FORMAT.md */
+:root{--bg:#f4f2ee;--fg:#24211d;--muted:#6f6a63;--accent:#b4521e;--on-accent:#fff;--panel:#fffffff0;--border:#8883;--radius:10px;--font:system-ui,"Segoe UI",Roboto,sans-serif;--side:300px}

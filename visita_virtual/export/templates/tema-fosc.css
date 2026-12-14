@@ -1,0 +1,2 @@
+/* Dark theme. Variables documented in docs/FORMAT.md */
+:root{--bg:#16181c;--fg:#e9e7e2;--muted:#9a978f;--accent:#e08a4b;--on-accent:#1a1208;--panel:#20232af0;--border:#8883;--radius:10px;--font:system-ui,"Segoe UI",Roboto,sans-serif;--side:300px}

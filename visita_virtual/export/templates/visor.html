@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{TITLE}}</title>
+<style>{{CSS}}</style></head>
+<body>
+<div id="stage">
+  <canvas id="pano"></canvas>
+  <div id="flat" hidden></div>
+  <div id="marks"></div>
+  <div id="fade"></div>
+  <div id="bar">
+    <button id="togg" data-title="panel" aria-label="Panel"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button>
+    <b id="pname"></b>
+    <span class="grow"></span>
+    <button id="gyro" data-title="gyro" aria-label="Gyroscope" hidden><svg viewBox="0 0 24 24"><path d="M7 2h10a2 2 0 012 2v16a2 2 0 01-2 2H7a2 2 0 01-2-2V4a2 2 0 012-2zm0 3v13h10V5zm5 15.2a1 1 0 100-2 1 1 0 000 2z"/></svg></button>
+    <button id="vr" class="txt" data-title="cardboard" aria-label="Cardboard" hidden>CB</button>
+    <button id="xrbtn" class="txt" data-title="vr" aria-label="VR" hidden>VR</button>
+    <button id="full" data-title="fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></svg></button>
+  </div>
+  <div id="reticle" class="ret"></div><div id="reticle2" class="ret"></div>
+  <div id="cap" class="cap"></div><div id="cap2" class="cap"></div>
+  <div id="msg" role="status"></div>
+</div>
+<aside id="side">
+  <h1 id="ptitle"></h1><p class="sub" id="psub"></p><p id="pinfo"></p>
+  <div id="map"></div>
+  <h2 data-i="view"></h2><p id="ptext"></p>
+  <h2 data-i="points"></h2><ul id="plist"></ul>
+</aside>
+<script>window.TOUR={{TOUR}};{{PANOS}}</script>
+<script>{{JS}}</script>
+</body></html>

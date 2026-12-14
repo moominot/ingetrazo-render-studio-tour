@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The «Generate» flow: panoramas → links → map → one HTML.
+
+No Qt here. The panel runs :func:`generate` in the interface's thread (``panos`` exports the model and pumps
+the events while Blender works, see docs/PETICIONS.md), and ``progress`` moves its bar. The other modules (``panos``, ``links``,
+``mapa``, ``export.build``) are imported when needed, so this one loads
+while they are still being written, and the tests give it fakes
+(``deps=``).
+
+The contract is in ``docs/CONTRACTE.md``.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+class Cancelled(Exception):
+    """The user cancelled."""
+
+
+class FlowError(Exception):
+    """A failure with a message the panel can translate: ``key`` is the English text
+    (with ``{name}`` holes) and ``values`` fills them."""
+
+    def __init__(self, key: str, **values) -> None:
+        super().__init__(key.format(**values))
+        self.key, self.values = key, values
+
+
+@dataclass
+class Options:
+    out_dir: Path
+    file_name: str = "visita.html"
+    size: int = 2048
+    theme: str = "clar"                  # "clar" | "fosc" | "custom"
+    css_extra: Path | None = None
+    quality: int = 85
+    max_dist: float = 12.0
+    max_links: int = 4
+    lang: str = "ca"
+    mode: str = "single"
+
+
+@dataclass
+class Result:
+    html: Path | None = None
+    warnings: list = field(default_factory=list)      # [(English text, values)]
+    panos: dict = field(default_factory=dict)
+
+
+class Deps:
+    """The functions of the other modules, found when first used."""
+
+    def __init__(self, **fakes) -> None:
+        self._fakes = fakes
+
+    def _get(self, name, module, attr):
+        if name in self._fakes:
+            return self._fakes[name]
+        import importlib
+        return getattr(importlib.import_module(f"visita_virtual.{module}"), attr)
+
+    @property
+    def render_panos(self):
+        return self._get("render_panos", "panos", "render_panos")
+
+    @property
+    def compute_links(self):
+        return self._get("compute_links", "links", "compute_links")
+
+    @property
+    def render_map(self):
+        return self._get("render_map", "mapa", "render_map")
+
+    @property
+    def build_html(self):
+        return self._get("build_html", "export.build", "build_html")
+
+
+def safe_file_name(name: str, default: str = "visita") -> str:
+    """A file name (with ``.html``) with nothing the file system dislikes."""
+    stem = re.sub(r"\.html?$", "", str(name or "").strip(), flags=re.I)
+    stem = unicodedata.normalize("NFC", stem)
+    stem = re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", stem)).strip(" .")
+    return (stem or default) + ".html"
+
+
+def build_manifest(visit, links: dict, map_pos: dict | None, lang: str, default_title: str = "") -> dict:
+    """The ``manifest`` that ``export.build.build_html`` takes (docs/FORMAT.md)."""
+    pts = []
+    for p in visit.points:
+        item = {"id": p.id, "name": p.name, "text": p.text,
+                "links": [{"to": k.to, "yaw": round(float(k.yaw), 2), "pitch": round(float(k.pitch), 2),
+                           "dist": round(float(k.dist), 2)} for k in links.get(p.id, [])],
+                "tags": list((visit.tags or {}).get(p.id, []))}
+        if map_pos and p.id in map_pos:
+            x, y = map_pos[p.id]
+            item["map"] = [round(float(x), 4), round(float(y), 4)]
+        pts.append(item)
+    manifest = {"title": visit.title.strip() or default_title or "Virtual visit",     # the page needs a title
+                "subtitle": visit.subtitle, "info": visit.info,
+                "lang": lang if lang in ("ca", "es", "en") else "en", "points": pts}
+    if map_pos:                                       # «map» asks for the «__map» image: only with a map
+        manifest["map"] = {"image": True, "north": 0}
+    return manifest
+
+
+def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Deps | None = None) -> Result:
+    """Run the whole flow. ``progress(fraction 0..1, text)``;
+    ``cancelled()`` → True stops it between steps (``Cancelled`` is raised).
+    Raises ``FlowError`` with a plain message when there is nothing to do."""
+    deps = deps or Deps()
+    say = progress or (lambda f, t: None)
+    stop = cancelled or (lambda: False)
+
+    def check():
+        if stop():
+            raise Cancelled()
+
+    if not visit.points:
+        raise FlowError("There are no points yet.")
+    out_dir = Path(opts.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    work = out_dir / "panos"
+    work.mkdir(exist_ok=True)
+    result = Result()
+    n = len(visit.points)
+    has_map = bool(visit.map_scene)
+
+    # panoramas: 0 .. 0.80 of the bar
+    say(0.0, "Rendering panoramas…")
+
+    def pano_progress(i, total, text=""):
+        say(0.80 * (i / max(1, total)), text or "Rendering panoramas…")
+
+    check()
+    panos = deps.render_panos(app, visit.points, size=opts.size, out_dir=work, quality=opts.quality,
+                              progress=pano_progress, cancelled=stop)
+    check()
+    if getattr(panos, "cancelled", False):
+        raise Cancelled()
+    errors = getattr(panos, "errors", None) or {}
+    missing = [f"{p.name} ({errors[p.id]})" if p.id in errors else p.name for p in visit.points if p.id not in panos]
+    if missing:
+        raise FlowError("No panorama came back for: {names}", names=", ".join(missing))
+    result.panos = dict(panos)
+
+    # links: 0.80 .. 0.85
+    say(0.80, "Working out the links…")
+    links = deps.compute_links(visit.points, getattr(app, "scene", None),
+                               max_dist=opts.max_dist, max_links=opts.max_links)
+    check()
+    if hasattr(links, "warnings"):                    # the links module says it itself, in its own words
+        result.warnings += [("{text}", {"text": str(w)}) for w in links.warnings]
+    else:
+        islands = _unreachable(visit.points, links)
+        if n > 1 and islands:
+            result.warnings.append(("Not linked to the rest: {names}", {"names": ", ".join(islands)}))
+
+    # map: 0.85 .. 0.93
+    map_pos = None
+    assets = {p.id: Path(panos[p.id]) for p in visit.points}
+    if has_map:
+        say(0.85, "Drawing the map…")
+        map_path = work / "mapa.jpg"
+        try:
+            map_pos = deps.render_map(app, visit.map_scene, visit.points, map_path, width=1600)
+        except Exception as exc:  # noqa: BLE001 - the visit goes on without the map
+            result.warnings.append(("The map could not be drawn: {error}", {"error": str(exc)}))
+            map_pos = None
+        if map_pos:
+            assets["__map"] = map_path
+        check()
+
+    # the page: 0.93 .. 1
+    say(0.93, "Writing the page…")
+    out_path = out_dir / safe_file_name(opts.file_name)
+    manifest = build_manifest(visit, links, map_pos, opts.lang, default_title=out_path.stem)
+    result.html = Path(deps.build_html(manifest, assets, out_path, theme=opts.theme, css_extra=opts.css_extra,
+                                       image_format="jpeg", quality=opts.quality, mode=opts.mode))
+    say(1.0, "Done.")
+    return result
+
+
+def _unreachable(points, links: dict) -> list:
+    """The names of the points that cannot be reached from the first one by
+    links (either direction counts: a visitor can walk back)."""
+    ids = [p.id for p in points]
+    if not ids:
+        return []
+    graph = {i: set() for i in ids}
+    for a, ls in (links or {}).items():
+        for k in ls:
+            if a in graph and k.to in graph:
+                graph[a].add(k.to)
+                graph[k.to].add(a)
+    seen, todo = {ids[0]}, [ids[0]]
+    while todo:
+        for b in graph[todo.pop()]:
+            if b not in seen:
+                seen.add(b)
+                todo.append(b)
+    return [p.name for p in points if p.id not in seen]

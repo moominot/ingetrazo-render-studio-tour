@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Validation of the manifest (format in docs/FORMAT.md). Standard library only."""
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+LANGS = ("ca", "es", "en")
+TAG_ICONS = ("info", "material", "door", "window", "light", "plant", "stairs", "star")
+
+
+class ManifestError(ValueError):
+    """The manifest or its images are not valid. ``issues`` lists every problem found.
+
+    Each issue is a dict ``{"code", "point", "field", "message"}``; ``code`` is stable
+    (so the interface can translate it), ``message`` is in English.
+    """
+
+    def __init__(self, issues):
+        self.issues = list(issues)
+        super().__init__("Invalid visit manifest:\n" + "\n".join("  - " + i["message"] for i in self.issues))
+
+
+def _num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def validate_manifest(manifest, assets=None) -> list[dict]:
+    """Return the list of issues (empty = valid). With ``assets`` it also checks the images."""
+    issues: list[dict] = []
+
+    def bad(code, message, point=None, field=None):
+        issues.append({"code": code, "point": point, "field": field, "message": message})
+
+    if not isinstance(manifest, dict):
+        bad("manifest_not_object", "The manifest must be a JSON object.")
+        return issues
+    if not isinstance(manifest.get("title"), str) or not manifest["title"].strip():
+        bad("title_missing", "'title' is required (non-empty text).", field="title")
+    for k in ("subtitle", "info"):
+        if k in manifest and manifest[k] is not None and not isinstance(manifest[k], str):
+            bad("not_text", f"'{k}' must be text.", field=k)
+    lang = manifest.get("lang", "en")
+    if lang not in LANGS:
+        bad("lang_unknown", f"'lang' is {lang!r}; supported: {', '.join(LANGS)}.", field="lang")
+
+    points = manifest.get("points")
+    if not isinstance(points, list) or not points:
+        bad("points_missing", "'points' must be a non-empty list.", field="points")
+        return issues
+
+    ids, seen = [], set()
+    for n, p in enumerate(points):
+        where = f"points[{n}]"
+        if not isinstance(p, dict):
+            bad("point_not_object", f"{where} must be an object.", field=where)
+            continue
+        pid = p.get("id")
+        if not isinstance(pid, str) or not pid.strip():
+            bad("point_id_missing", f"{where} has no 'id' (non-empty text).", field=where)
+            continue
+        if pid in seen:
+            bad("point_duplicate", f"Duplicate point id {pid!r}.", point=pid, field="id")
+        seen.add(pid)
+        ids.append(pid)
+
+    map_cfg = manifest.get("map")
+    has_map = bool(map_cfg.get("image", True)) if isinstance(map_cfg, dict) else bool(map_cfg)
+    if "map" in manifest and not isinstance(map_cfg, (dict, bool, type(None))):
+        bad("map_invalid", "'map' must be {\"image\": true} (or omitted).", field="map")
+
+    start = manifest.get("start")
+    if start is not None and start not in seen:
+        bad("start_unknown", f"'start' points to {start!r}, which is not a point id.", field="start")
+    if "start_yaw" in manifest and not _num(manifest["start_yaw"]):
+        bad("not_number", "'start_yaw' must be a number (degrees).", field="start_yaw")
+
+    for p in points:
+        if not isinstance(p, dict) or not isinstance(p.get("id"), str):
+            continue
+        pid = p["id"]
+        if not isinstance(p.get("name", pid), str):
+            bad("not_text", f"Point {pid!r}: 'name' must be text.", point=pid, field="name")
+        if not isinstance(p.get("text", ""), str):
+            bad("not_text", f"Point {pid!r}: 'text' must be text.", point=pid, field="text")
+        pm = p.get("map")
+        if pm is not None:
+            if not (isinstance(pm, (list, tuple)) and len(pm) == 2 and all(_num(c) for c in pm)):
+                bad("map_pos_invalid", f"Point {pid!r}: 'map' must be [x, y] (numbers 0..1).", point=pid, field="map")
+            elif not all(0 <= c <= 1 for c in pm):
+                bad("map_pos_range", f"Point {pid!r}: 'map' {list(pm)} is outside 0..1.", point=pid, field="map")
+        for k, l in enumerate(p.get("links") or []):
+            f = f"links[{k}]"
+            if not isinstance(l, dict):
+                bad("link_not_object", f"Point {pid!r}: {f} must be an object.", point=pid, field=f)
+                continue
+            if l.get("to") not in seen:
+                bad("link_unknown", f"Point {pid!r}: {f} goes to {l.get('to')!r}, which does not exist.", point=pid, field=f)
+            elif l["to"] == pid:
+                bad("link_self", f"Point {pid!r}: {f} points to itself.", point=pid, field=f)
+            if not _num(l.get("yaw")):
+                bad("not_number", f"Point {pid!r}: {f} needs a numeric 'yaw' (degrees).", point=pid, field=f)
+            if "pitch" in l and not (_num(l["pitch"]) and -90 <= l["pitch"] <= 90):
+                bad("pitch_range", f"Point {pid!r}: {f} 'pitch' must be a number between -90 and 90.", point=pid, field=f)
+            if "dist" in l and not _num(l["dist"]):
+                bad("not_number", f"Point {pid!r}: {f} 'dist' must be a number (metres).", point=pid, field=f)
+        for k, t in enumerate(p.get("tags") or []):
+            f = f"tags[{k}]"
+            if not isinstance(t, dict):
+                bad("tag_not_object", f"Point {pid!r}: {f} must be an object.", point=pid, field=f)
+                continue
+            if not _num(t.get("yaw")) or not (_num(t.get("pitch")) and -90 <= t["pitch"] <= 90):
+                bad("tag_angles", f"Point {pid!r}: {f} needs a numeric 'yaw' and a 'pitch' between -90 and 90.", point=pid, field=f)
+            if not isinstance(t.get("text", ""), str):
+                bad("not_text", f"Point {pid!r}: {f} 'text' must be text.", point=pid, field=f)
+            if t.get("icon") is not None and t["icon"] not in TAG_ICONS:
+                bad("tag_icon", f"Point {pid!r}: {f} icon {t['icon']!r} unknown; use one of {', '.join(TAG_ICONS)}.", point=pid, field=f)
+
+    if assets is not None:
+        for pid in ids:
+            a = assets.get(pid)
+            if a is None:
+                bad("image_missing", f"Point {pid!r} has no image in 'assets'.", point=pid)
+            elif not Path(a).is_file():
+                bad("image_file", f"Image of point {pid!r} not found: {a}", point=pid)
+        if has_map:
+            a = assets.get("__map")
+            if a is None:
+                bad("map_image_missing", "'map' is set but 'assets' has no \"__map\" image.", field="map")
+            elif not Path(a).is_file():
+                bad("map_image_file", f"Map image not found: {a}", field="map")
+    return issues

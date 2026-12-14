@@ -1,0 +1,292 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Icons in the style of IngeTrazo's own, drawn by code (the base is the
+style guide's)."""
+from __future__ import annotations
+
+import math
+
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt
+from PySide6.QtGui import (
+    QColor, QIcon, QIconEngine, QPainter, QPainterPath, QPen, QPixmap,
+    QPolygonF)
+from PySide6.QtWidgets import QApplication
+
+_PX = 48
+#: Line width as IngeTrazo draws it (3.0 at 65 %): about 1 px at 24 px.
+_WIDTH = 3.0 * 0.65
+
+
+def _ink() -> QColor:
+    try:
+        from views.theme import icon_ink
+        return icon_ink()
+    except Exception:  # noqa: BLE001 - outside the app
+        app = QApplication.instance()
+        if app is not None:
+            c = app.palette().windowText().color()
+            return QColor(c.red(), c.green(), c.blue())
+        return QColor(40, 44, 52)
+
+
+def _accent() -> QColor:
+    try:
+        from views.theme import accent_color
+        return accent_color()
+    except Exception:  # noqa: BLE001
+        return QColor(232, 116, 42)
+
+
+def _pen(color: QColor, width: float = _WIDTH, style=Qt.SolidLine) -> QPen:
+    pen = QPen(color, width, style)
+    pen.setJoinStyle(Qt.RoundJoin)
+    pen.setCapStyle(Qt.RoundCap)
+    return pen
+
+
+def _fill(p: QPainter, shape, alpha: int) -> None:
+    """``shape`` (a polygon or path) filled with the accent, no outline."""
+    p.save()
+    p.setPen(Qt.NoPen)
+    c = _accent()
+    c.setAlpha(alpha)
+    p.setBrush(c)
+    if isinstance(shape, QPainterPath):
+        p.drawPath(shape)
+    else:
+        p.drawPolygon(shape)
+    p.restore()
+
+
+def _dot(p: QPainter, x: float, y: float, r: float = 3.0) -> None:
+    p.save()
+    p.setPen(Qt.NoPen)
+    p.setBrush(_accent())
+    p.drawEllipse(QPointF(x, y), r, r)
+    p.restore()
+
+
+def _cube(p: QPainter, ink: QColor, cx: float, cy: float, r: float) -> None:
+    """A cube seen corner-on, ``r`` from its centre to its top vertex,
+    its faces tinted as IngeTrazo's boxes are."""
+    k = 0.866 * r
+    t, b = QPointF(cx, cy - r), QPointF(cx, cy + r)
+    ul, ur = QPointF(cx - k, cy - r / 2), QPointF(cx + k, cy - r / 2)
+    ll, lr = QPointF(cx - k, cy + r / 2), QPointF(cx + k, cy + r / 2)
+    c = QPointF(cx, cy)
+    left, right, lid = (QPolygonF([ul, c, b, ll]), QPolygonF([c, ur, lr, b]),
+                        QPolygonF([t, ur, c, ul]))
+    _fill(p, left, 150)
+    _fill(p, right, 90)
+    _fill(p, lid, 50)
+    p.setBrush(Qt.NoBrush)
+    for face in (left, right, lid):
+        p.drawPolygon(face)
+
+
+def _line(p, *pts):
+    p.drawPolyline(QPolygonF([QPointF(x, y) for x, y in pts]))
+
+
+def _box(p, x, y, w, h, alpha=90):
+    r = QRectF(x, y, w, h)
+    _fill(p, QPolygonF([r.topLeft(), r.topRight(), r.bottomRight(), r.bottomLeft()]), alpha)
+    p.drawRect(r)
+
+
+def _poly(p, pts, alpha=90):
+    shape = [QPointF(x, y) for x, y in pts]
+    _fill(p, QPolygonF(shape), alpha)
+    _line(p, *pts, pts[0])
+
+
+_FLIGHT = [(6, 42), (6, 32), (16, 32), (16, 24), (26, 24), (26, 16),
+           (36, 16), (36, 8), (42, 8)]
+
+# ---- the drawings (a 48 × 48 box) ---------------------------------------------------------
+
+
+def _visit(p, ink):                           # a panorama: a globe with its equator
+    p.drawEllipse(QPointF(24, 24), 17, 17)
+    p.drawEllipse(QRectF(7, 17, 34, 14))
+    _dot(p, 24, 24, 3.5)
+
+
+def _points(p, ink):                          # a map pin
+    path = QPainterPath()
+    path.moveTo(24, 43)
+    path.cubicTo(10, 27, 10, 24, 10, 19)
+    path.cubicTo(10, 11, 17, 6, 24, 6)
+    path.cubicTo(31, 6, 38, 11, 38, 19)
+    path.cubicTo(38, 24, 38, 27, 24, 43)
+    _fill(p, path, 70)
+    p.drawPath(path)
+    _dot(p, 24, 19, 4.5)
+
+
+def _map(p, ink):                             # a folded map
+    _poly(p, [(5, 12), (17, 8), (31, 12), (43, 8), (43, 36), (31, 40),
+              (17, 36), (5, 40)], 60)
+    _line(p, (17, 8), (17, 36))
+    _line(p, (31, 12), (31, 40))
+    _dot(p, 24, 24, 3.5)
+
+
+def _export(p, ink):                          # a page with an arrow out
+    _poly(p, [(9, 6), (30, 6), (38, 14), (38, 42), (9, 42)], 50)
+    _line(p, (30, 6), (30, 14), (38, 14))
+    p.save()
+    p.setPen(_pen(_accent(), 4.0))
+    _line(p, (16, 31), (30, 31))
+    _line(p, (25, 26), (30, 31), (25, 36))
+    p.restore()
+
+
+def _add_point(p, ink):                       # a pin with a plus
+    _points(p, ink)
+    p.save()
+    p.setPen(_pen(_accent(), 4.0))
+    _line(p, (34, 36), (44, 36))
+    _line(p, (39, 31), (39, 41))
+    p.restore()
+
+
+def _look(p, ink):                            # an eye
+    path = QPainterPath()
+    path.moveTo(4, 24)
+    path.cubicTo(12, 10, 36, 10, 44, 24)
+    path.cubicTo(36, 38, 12, 38, 4, 24)
+    _fill(p, path, 50)
+    p.drawPath(path)
+    _dot(p, 24, 24, 6)
+
+
+def _move(p, ink):                            # a target, to move to the view
+    p.drawEllipse(QPointF(24, 24), 12, 12)
+    _line(p, (24, 4), (24, 14))
+    _line(p, (24, 34), (24, 44))
+    _line(p, (4, 24), (14, 24))
+    _line(p, (34, 24), (44, 24))
+    _dot(p, 24, 24, 3.5)
+
+
+def _remove(p, ink):                          # a bin
+    _box(p, 12, 16, 24, 26, 60)
+    _line(p, (8, 16), (40, 16))
+    _line(p, (19, 16), (19, 9), (29, 9), (29, 16))
+    _line(p, (20, 23), (20, 36))
+    _line(p, (28, 23), (28, 36))
+
+
+def _light(p, ink):                           # a sun
+    p.drawEllipse(QPointF(24, 24), 9, 9)
+    _dot(p, 24, 24, 4)
+    for k in range(8):
+        a = k * math.pi / 4
+        _line(p, (24 + 14 * math.cos(a), 24 + 14 * math.sin(a)),
+              (24 + 19 * math.cos(a), 24 + 19 * math.sin(a)))
+
+
+def _update(p, ink):                          # two arrows in a circle
+    p.drawArc(QRectF(8, 8, 32, 32), 30 * 16, 140 * 16)
+    p.drawArc(QRectF(8, 8, 32, 32), 210 * 16, 140 * 16)
+    p.save()
+    p.setPen(_pen(_accent(), 4.0))
+    _line(p, (37, 8), (37, 17), (28, 17))
+    _line(p, (11, 40), (11, 31), (20, 31))
+    p.restore()
+
+
+def _generate(p, ink):                        # a play triangle in a round frame
+    p.drawEllipse(QPointF(24, 24), 18, 18)
+    _fill(p, QPolygonF([QPointF(19, 14), QPointF(19, 34), QPointF(35, 24)]), 160)
+    _line(p, (19, 14), (19, 34), (35, 24), (19, 14))
+
+
+def _cancel(p, ink):                          # a cross
+    p.save()
+    p.setPen(_pen(ink, 4.0))
+    _line(p, (12, 12), (36, 36))
+    _line(p, (36, 12), (12, 36))
+    p.restore()
+
+
+def _open_file(p, ink):                       # a folder
+    _poly(p, [(5, 12), (19, 12), (23, 17), (43, 17), (43, 38), (5, 38)], 70)
+    _line(p, (5, 22), (43, 22))
+
+
+def _make_map(p, ink):                        # a map with a plus
+    _map(p, ink)
+    p.save()
+    p.setPen(_pen(_accent(), 4.0))
+    _line(p, (34, 36), (44, 36))
+    _line(p, (39, 31), (39, 41))
+    p.restore()
+
+
+_DRAW = {
+    "visit": _visit, "points": _points, "map": _map, "export": _export,
+    "add_point": _add_point, "look": _look, "move": _move,
+    "remove": _remove, "light": _light, "update": _update,
+    "generate": _generate, "cancel": _cancel, "open_file": _open_file,
+    "make_map": _make_map,
+}
+
+
+class _Engine(QIconEngine):
+    """Paints the drawing at whatever size is asked, with the ink and the
+    accent of the moment (so a theme change needs no redrawing)."""
+
+    def __init__(self, key: str) -> None:
+        super().__init__()
+        self._key = key
+
+    def clone(self):
+        return _Engine(self._key)
+
+    def key(self):
+        return "ingetrazo-ext-icon"
+
+    def paint(self, painter, rect, mode, state):
+        draw = _DRAW.get(self._key)
+        if draw is None:
+            return
+        ink = _ink()
+        painter.save()
+        if mode == QIcon.Disabled:
+            painter.setOpacity(painter.opacity() * 0.35)      # all of it, the accent too: half of it lit looked usable
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.translate(rect.x(), rect.y())
+        painter.scale(rect.width() / _PX, rect.height() / _PX)
+        painter.setPen(_pen(ink))
+        painter.setBrush(Qt.NoBrush)
+        draw(painter, ink)
+        painter.restore()
+
+    def pixmap(self, size, mode, state):
+        pm = QPixmap(size)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        self.paint(p, QRect(QPoint(0, 0), size), mode, state)
+        p.end()
+        return pm
+
+
+def icon(key: str) -> QIcon:
+    """The icon for ``key`` (a null icon for an unknown key)."""
+    if key not in _DRAW:
+        return QIcon()
+    return QIcon(_Engine(key))
+
+
+def panel_icon(app, key: str) -> dict:
+    """``{"icon": icon(key)}`` to splat into ``app.add_panel(...)`` when
+    this IngeTrazo takes one (older versions would refuse the argument
+    and keep showing the title's initial)."""
+    import inspect
+    try:
+        if "icon" in inspect.signature(app.add_panel).parameters:
+            return {"icon": icon(key)}
+    except (TypeError, ValueError):
+        pass
+    return {}

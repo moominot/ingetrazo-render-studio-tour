@@ -1,0 +1,103 @@
+{
+ "lang": "ca",
+ "title": "Casa d'exemple",
+ "subtitle": "Visita virtual (exemple sintètic)",
+ "info": "Tres estances en fila. Dades sintètiques per provar el visor.",
+ "map": {
+  "image": true
+ },
+ "points": [
+  {
+   "id": "p1",
+   "name": "Entrada",
+   "text": "Estança 1 de la casa d'exemple.",
+   "map": [
+    0.2,
+    0.5375
+   ],
+   "links": [
+    {
+     "to": "p2",
+     "yaw": 90,
+     "pitch": 0,
+     "dist": 5
+    }
+   ],
+   "tags": [
+    {
+     "yaw": 0,
+     "pitch": 4,
+     "text": "Pintura plàstica blanca trencada",
+     "icon": "material"
+    },
+    {
+     "yaw": 180,
+     "pitch": 10,
+     "text": "Finestra de fusta",
+     "icon": "window"
+    }
+   ]
+  },
+  {
+   "id": "p2",
+   "name": "Saló",
+   "text": "Estança 2 de la casa d'exemple.",
+   "map": [
+    0.5,
+    0.5375
+   ],
+   "links": [
+    {
+     "to": "p1",
+     "yaw": -90,
+     "pitch": 0,
+     "dist": 5
+    },
+    {
+     "to": "p3",
+     "yaw": 90,
+     "pitch": 0,
+     "dist": 5
+    }
+   ],
+   "tags": [
+    {
+     "yaw": 20,
+     "pitch": -35,
+     "text": "Paviment ceràmic gris",
+     "icon": "material"
+    }
+   ]
+  },
+  {
+   "id": "p3",
+   "name": "Habitació",
+   "text": "Estança 3 de la casa d'exemple.",
+   "map": [
+    0.8,
+    0.5375
+   ],
+   "links": [
+    {
+     "to": "p2",
+     "yaw": -90,
+     "pitch": 0,
+     "dist": 5
+    }
+   ],
+   "tags": [
+    {
+     "yaw": -60,
+     "pitch": 15,
+     "text": "Llum d'obra",
+     "icon": "light"
+    },
+    {
+     "yaw": 130,
+     "pitch": 0,
+     "text": "Nota sense icona"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,66 @@
+/* Layout of the viewer. Every colour/size comes from the --variables of the theme. */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.45 var(--font);overflow:hidden}
+body{display:flex;height:100dvh}
+button{font:inherit;color:inherit}
+svg{fill:currentColor}
+#stage{position:relative;flex:1;min-width:0;min-height:0;background:#000;overflow:hidden}
+#pano{width:100%;height:100%;display:block;cursor:grab;touch-action:none;outline:0}
+#pano.grab{cursor:grabbing}
+#flat{position:absolute;inset:0;overflow:auto;background:#111}
+#flat img{height:100%;width:auto;min-width:300%;display:block}
+body.nogl #pano,body.nogl #marks{display:none}
+#marks{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#marks button{pointer-events:auto;position:absolute;transform:translate(-50%,-50%);border:0;cursor:pointer;padding:0}
+.link{display:flex;flex-direction:column;align-items:center;background:none;filter:drop-shadow(0 1px 3px #0008)}
+.link svg{width:48px;height:48px;transform:perspective(160px) rotateX(48deg);color:var(--accent);filter:drop-shadow(0 0 2px #fff)}
+.link span{font-size:12px;line-height:1;background:var(--panel);color:var(--fg);padding:5px 10px;border-radius:99px;margin-top:-6px;white-space:nowrap}
+.link:hover svg,.link:focus-visible svg{transform:perspective(160px) rotateX(48deg) scale(1.15)}
+.tag{display:flex;align-items:center;gap:6px;background:none;color:var(--fg)}
+.tag i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--on-accent);border:3px solid #fff;box-shadow:0 1px 4px #0006;flex:none}
+.tag i svg{width:14px;height:14px}
+.tag i:empty{width:18px;height:18px}
+.tag span{background:var(--panel);padding:4px 10px;border-radius:var(--radius);white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s;box-shadow:0 1px 4px #0004}
+.tag:hover span,.tag:focus-visible span,.tag.open span,.tag.near span{opacity:1}
+#fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .22s}
+#bar{position:absolute;left:10px;right:10px;top:10px;display:flex;align-items:center;gap:8px;pointer-events:none;z-index:3}
+#bar .grow{flex:1}
+#bar b{background:var(--panel);color:var(--fg);padding:7px 12px;border-radius:var(--radius);max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bar button{pointer-events:auto;display:grid;place-items:center;border:0;border-radius:var(--radius);background:var(--panel);color:var(--fg);min-width:36px;height:36px;padding:0 8px;cursor:pointer}
+#bar button[hidden]{display:none}
+#bar button:hover{background:var(--accent);color:var(--on-accent)}
+#bar button svg{width:18px;height:18px}
+#bar button.txt{font-size:12px;font-weight:700}
+#bar button.act{background:var(--accent);color:var(--on-accent)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#side{width:var(--side);flex:none;padding:16px;overflow:auto;border-left:1px solid var(--border);background:var(--bg)}
+body.side-off #side{display:none}
+h1{font-size:20px;margin:0;line-height:1.2}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:18px 0 4px}
+p{margin:6px 0}
+.sub{color:var(--muted);margin:2px 0 10px}
+#ptext:empty,#pinfo:empty,#psub:empty{display:none}
+#map{position:relative;width:100%;aspect-ratio:3/2;background-size:cover;background-position:center;border-radius:var(--radius);margin:10px 0;overflow:hidden}
+.dot{position:absolute;width:22px;height:22px;border-radius:50%;transform:translate(-50%,-50%);border:3px solid #fff;background:var(--accent);cursor:pointer;box-shadow:0 1px 5px #0007;padding:0}
+.dot.on{width:28px;height:28px;outline:3px solid var(--accent);outline-offset:2px;background:#fff;z-index:1}
+.compass{position:absolute;right:8px;top:8px;width:28px;height:28px;border-radius:50%;background:var(--panel);display:grid;place-items:center;font-size:11px;font-weight:700;pointer-events:none}
+#plist{list-style:none;margin:0;padding:0}
+#plist button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:var(--radius);cursor:pointer}
+#plist button:hover{background:var(--border)}
+#plist button.on{background:var(--accent);color:var(--on-accent)}
+#msg{position:absolute;left:10px;right:10px;bottom:10px;color:#fff;text-shadow:0 1px 3px #000;pointer-events:none;text-align:center}
+body.nogl #msg{bottom:22px;background:var(--panel);color:var(--fg);text-shadow:none;padding:8px 12px;border-radius:var(--radius);left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px)}
+.ret{display:none;position:absolute;pointer-events:none;width:26px;height:26px;border-radius:50%;border:3px solid #fff;top:50%;transform:translate(-50%,-50%);box-shadow:0 0 4px #000;
+  background:conic-gradient(var(--accent) calc(var(--p,0)*360deg),#0000 0)}
+.cap{display:none;position:absolute;top:calc(50% + 28px);transform:translateX(-50%);color:#fff;font-size:15px;font-weight:600;text-shadow:0 1px 4px #000;pointer-events:none;white-space:nowrap}
+body.vr #bar,body.vr #marks,body.vr #side{display:none}
+body.vr #reticle,body.vr #cap{display:block;left:25%}
+body.vr #reticle2,body.vr #cap2{display:block;left:75%}
+body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;background:#000;z-index:2}
+@media(max-width:720px){
+  body{flex-direction:column}
+  #side{width:100%;max-height:40%;border-left:0;border-top:1px solid var(--border);padding:12px 14px}
+  h1{font-size:17px}
+}
+@media(pointer:coarse){#bar button{min-width:44px;height:44px}#plist button{padding:12px 10px}.link svg{width:56px;height:56px}}
+@media(prefers-reduced-motion:reduce){#fade{transition:none}}

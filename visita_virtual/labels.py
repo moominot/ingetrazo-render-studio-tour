@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import math
 
+from core.history import Command
+
 from . import points as P, rich_text as R
 
 #: Where the pictures of the labels are kept in the document: ``{sha1: "data:image/jpeg;base64,…"}``. A label only names them
@@ -93,8 +95,50 @@ def add_media(scene, data_uri: str) -> str:
 def resolved_images(scene, label: dict) -> list:
     """The pictures of a label ready for :func:`rich_text.expand_images` (``[{id, src, alt, w, h}]``; one whose picture is lost is left out)."""
     store = media(scene)
-    return [{"id": i["id"], "src": store[i["ref"]], "alt": i["alt"], "w": i["w"], "h": i["h"]}
+    return [{"id": i["id"], "ref": i["ref"], "src": store[i["ref"]], "alt": i["alt"], "w": i["w"], "h": i["h"]}
             for i in label.get("images") or [] if i["ref"] in store]
+
+
+def orphan_media(scene) -> list:
+    """The names of the stored pictures that no label uses (hidden ones count as using theirs)."""
+    used = {i["ref"] for a in labels(scene) for i in a.get("images") or []}
+    return [r for r in media(scene) if r not in used]
+
+
+class PruneMedia(Command):
+    """Takes the unused pictures out of the document as ONE undo step that also puts them back: an older step that needs a picture
+    (the undo of a label's removal, say) can only be reached by undoing this one first, so nothing is ever lost."""
+
+    keeps_paint = True
+    keeps_groups = True
+
+    def __init__(self, refs) -> None:
+        self.refs = list(refs)
+        self._saved: dict = {}
+
+    def do(self, scene) -> None:
+        store = scene.plugin_data.get(MEDIA_KEY)
+        if not isinstance(store, dict):
+            return
+        for r in self.refs:
+            if r in store:
+                self._saved[r] = store.pop(r)
+        if not store:
+            scene.plugin_data.pop(MEDIA_KEY, None)
+
+    def undo(self, scene) -> None:
+        if self._saved:
+            if not isinstance(scene.plugin_data.get(MEDIA_KEY), dict):
+                scene.plugin_data[MEDIA_KEY] = {}
+            scene.plugin_data[MEDIA_KEY].update(self._saved)
+
+
+def prune_media(history, scene) -> int:
+    """Remove the pictures no label uses, undoably (see :class:`PruneMedia`); the number removed (no step when there are none)."""
+    refs = orphan_media(scene)
+    if not refs or not history.execute(PruneMedia(refs)):
+        return 0
+    return len(refs)
 
 
 def with_media(scene, anchors: list) -> list:
@@ -266,7 +310,7 @@ def project(points, anchors: list, geometry=None, max_dist: float = MAX_DIST, mi
                 continue
             a = anchors[t["anchor"]]
             seen[a["id"]].append(p.id)
-            out.append({"yaw": t["yaw"], "pitch": t["pitch"], **R.export_fields(a["text"], a.get("media")), "icon": a["icon"]})
+            out.append({"yaw": t["yaw"], "pitch": t["pitch"], **R.export_fields(a["text"], a.get("media"), by_ref=True), "icon": a["icon"]})
         tags[p.id] = out
     return tags, seen
 
@@ -275,9 +319,25 @@ def project(points, anchors: list, geometry=None, max_dist: float = MAX_DIST, mi
 WEIGHT_WARN = 2_000_000
 
 
-def tags_weight(projected: dict) -> int:
-    """Bytes the projected tags take in the page (their ``html`` and ``text``, once per panorama that shows them)."""
-    return sum(len(t.get("html", "")) + len(t.get("text", "")) for items in (projected or {}).values() for t in items)
+def tags_weight(projected: dict, images=None) -> int:
+    """Bytes the projected tags take in the page: their ``html`` and ``text`` (once per panorama that shows them) plus the
+    ``images`` dictionary (each picture once)."""
+    return (sum(len(t.get("html", "")) + len(t.get("text", "")) for items in (projected or {}).values() for t in items)
+            + sum(len(v) for v in (images or {}).values()))
+
+
+def used_images(scene_or_media, anchors: list, tags: dict) -> dict:
+    """``{ref: data URI}``: only the pictures that the projected ``tags`` really use (a label no panorama sees costs nothing)."""
+    store = scene_or_media if isinstance(scene_or_media, dict) else media(scene_or_media)
+    known = {i["ref"]: i["src"] for a in anchors for i in a.get("media") or [] if i.get("ref")}
+    out = {}
+    for items in (tags or {}).values():
+        for t in items:
+            for ref in R.image_refs(t.get("html")):
+                src = known.get(ref) or store.get(ref)
+                if src and R.safe_image_src(src):
+                    out[ref] = src
+    return out
 
 
 def merge_manual(projected: dict, manual: dict | None) -> dict:

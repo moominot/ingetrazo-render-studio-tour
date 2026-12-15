@@ -115,6 +115,13 @@ def build_html(manifest: dict, assets: dict, out_path, theme: str = "clar", css_
     if not (isinstance(tour.get("map"), dict) and tour["map"].get("image", True)):
         tour.pop("map", None)
     tour.setdefault("lang", "en")
+    if "images" in tour:                                   # only the pictures a tag names are sent (each one once)
+        from .manifest import _IMG_USE
+        used = {next(g for g in m.groups() if g is not None) for p in tour["points"] for t in p.get("tags") or []
+                if isinstance(t.get("html"), str) for m in _IMG_USE.finditer(t["html"])}
+        tour["images"] = {k: v for k, v in tour["images"].items() if k in used}
+        if not tour["images"]:
+            del tour["images"]
     for p in tour["points"]:
         p.setdefault("name", p["id"])
         p.pop("image", None)

@@ -25,6 +25,7 @@ class LabelsCard(QObject):
         self.panel = panel
         self.index = L.SeenIndex(MAX_LIVE_TRIS)   # who sees what: worked out in slices, never all at once
         self._counted = False
+        P.add_adopter(self.index.adopt)          # an edit of the visit (a point's name, text, links…) leaves the model alone
         self._signature = None
         self._timer = QTimer(self)               # a moment after the last change the work starts, a few ms at a time
         self._timer.setSingleShot(True)
@@ -215,6 +216,8 @@ class LabelsCard(QObject):
         self.add.setChecked(active)
         if not active and self.popover.isVisible():
             self.popover.finish()
+        if not active:
+            L.prune_media(self.panel.history, self.scene)          # a safe moment: the removal is its own undo step, nothing is lost
 
     def _tool_miss(self) -> None:
         self.panel.say(tr("Click on the model: there is nothing there to put a label on."), warn=True)

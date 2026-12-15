@@ -1111,6 +1111,7 @@ class VisitPanel(QWidget):
             self.say(tr("Cancelling…"))
             return
         self._flush()
+        L.prune_media(self.history, self.scene)              # pictures no label uses any more (one undo step, none when there are none)
         if not P.point_views(self.scene):
             self.say(tr("There are no points yet. Add one with «Add point»."), warn=True)
             return

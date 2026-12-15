@@ -239,7 +239,7 @@ _TABLE = {
     'Describe the picture': ('Descriu la imatge', 'Describe la imagen'),
     'What the picture shows (read by screen readers, and shown if it cannot load).': ('Què mostra la imatge (la llegeixen els lectors de pantalla i es veu si no es pot carregar).', 'Qué muestra la imagen (la leen los lectores de pantalla y se ve si no se puede cargar).'),
     'Remove the picture': ('Treu la imatge', 'Quita la imagen'),
-    'The labels weigh {mb} MB in the page (a picture is repeated in every panorama that sees its label). Use fewer or smaller pictures.': ("Les etiquetes pesen {mb} MB a la pàgina (una imatge es repeteix a cada panorama que en veu l'etiqueta). Fes servir menys imatges o més petites.", 'Las etiquetas pesan {mb} MB en la página (una imagen se repite en cada panorama que ve su etiqueta). Usa menos imágenes o más pequeñas.'),
+    'The labels weigh {mb} MB in the page. Use fewer or smaller pictures.': ('Les etiquetes pesen {mb} MB a la pàgina. Fes servir menys imatges o més petites.', 'Las etiquetas pesan {mb} MB en la página. Usa menos imágenes o más pequeñas.'),
     'Placing the labels…': ('Col·locant les etiquetes…', 'Colocando las etiquetas…'),
     'The label «{name}» is not seen from any point: it does not appear in the visit.': ("L'etiqueta «{name}» no es veu des de cap punt: no surt a la visita.", 'La etiqueta «{name}» no se ve desde ningún punto: no sale en la visita.'),
     # zones

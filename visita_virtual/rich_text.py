@@ -75,21 +75,35 @@ def safe_image_src(value) -> str | None:
     return raw
 
 
+#: The name a picture has in the page's ``images`` dictionary (``data-img``): letters, digits, «_» and «-».
+_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+
+
 def _img_tag(attrs: dict) -> str:
-    src = safe_image_src(html.unescape(attrs.get("src", "")))
-    if src is None:
-        return ""
+    ref = html.unescape(attrs.get("data-img", "")).strip()
+    if ref:
+        # a picture kept once in the manifest's ``images`` (the page resolves it); a bad name drops the picture
+        if _REF.fullmatch(ref) is None:
+            return ""
+        head = f'<img data-img="{ref}"'
+    else:
+        src = safe_image_src(html.unescape(attrs.get("src", "")))
+        if src is None:
+            return ""
+        head = f'<img src="{src}"'
     alt = html.unescape(attrs.get("alt", ""))[:MAX_ALT]
     size = ""
     w, h = attrs.get("width", ""), attrs.get("height", "")
     if w.isdigit() and h.isdigit() and 0 < int(w) <= 4096 and 0 < int(h) <= 4096:
         size = f' width="{int(w)}" height="{int(h)}"'
-    return f'<img src="{src}" alt="{html.escape(alt, quote=True)}"{size}>'
+    return f'{head} alt="{html.escape(alt, quote=True)}"{size}>'
 
 
-def expand_images(source: str, images) -> str:
+def expand_images(source: str, images, by_ref: bool = False) -> str:
     """The text with each ``[img N]`` marker replaced by the ``<img>`` of the image number N in ``images``
-    (``[{"id", "src", "alt", "w", "h"}]``); a marker with no such image stays as it is."""
+    (``[{"id", "src", "alt", "w", "h"}]``); a marker with no such image stays as it is.
+    ``by_ref``: the ``<img>`` names the picture (``data-img="ref"``, from the image's ``ref``) instead of carrying its data: for the
+    page, where each picture is written once in the manifest's ``images``."""
     by_id = {int(i["id"]): i for i in (images or ()) if isinstance(i, dict) and str(i.get("id", "")).isdigit() and i.get("src")}
     if not by_id:
         return source
@@ -99,6 +113,8 @@ def expand_images(source: str, images) -> str:
         if i is None:
             return m.group(0)
         size = f' width="{int(i["w"])}" height="{int(i["h"])}"' if i.get("w") and i.get("h") else ""
+        if by_ref and _REF.fullmatch(str(i.get("ref") or "")):
+            return f'<img data-img="{i["ref"]}" alt="{html.escape(str(i.get("alt") or "")[:MAX_ALT], quote=True)}"{size}>'
         return f'<img src="{i["src"]}" alt="{html.escape(str(i.get("alt") or "")[:MAX_ALT], quote=True)}"{size}>'
     return _MARKER.sub(one, source)
 
@@ -265,17 +281,27 @@ def first_line(source, limit: int = 60) -> str:
     return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
 
 
-def needs_html(source, images=None) -> bool:
+def needs_html(source, images=None, by_ref: bool = False) -> bool:
     """Whether the page needs the ``html`` field for this text (markup or more than one line); else ``text`` alone does."""
-    text = expand_images(_norm(source), images).strip()
+    text = expand_images(_norm(source), images, by_ref).strip()
     return looks_like_html(text) or "\n" in text
 
 
-def export_fields(source, images=None) -> dict:
-    """``{"text": plain}`` plus ``"html": cleaned`` when the text has markup, an image or several lines."""
+def export_fields(source, images=None, by_ref: bool = False) -> dict:
+    """``{"text": plain}`` plus ``"html": cleaned`` when the text has markup, an image or several lines. The pictures are named
+    (``<img data-img="ref">``) with ``by_ref``: the page gets each one once, see :func:`image_refs`. Without it they carry their data
+    (what the editor's preview shows)."""
     out = {"text": to_plain(source, images)}
-    if needs_html(source, images):
-        cleaned = clean_html(source, images)
+    if needs_html(source, images, by_ref):
+        cleaned = _clean_text(expand_images(_norm(source), images, by_ref))
         if cleaned:
             out["html"] = cleaned
     return out
+
+
+_DATA_IMG = re.compile(r'<img data-img="([A-Za-z0-9][A-Za-z0-9_-]{0,63})"')
+
+
+def image_refs(html_text) -> list:
+    """The picture names (``data-img``) a cleaned ``html`` uses, in order, without repeats."""
+    return list(dict.fromkeys(_DATA_IMG.findall(str(html_text or ""))))

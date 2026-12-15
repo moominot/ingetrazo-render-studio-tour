@@ -133,7 +133,10 @@
       if (!OKT[tag]) { copyClean(n, dst, depth + 1); continue; }     /* unknown tag: keep its text, lose the tag */
       var e = document.createElement(tag.toLowerCase());
       if (tag === "IMG") {
-        var u = String(n.getAttribute("src") || "").trim();
+        var rf = n.getAttribute("data-img"), u;
+        if (rf) {                                                       /* named: written once in T.images, resolved here (never a src from the tag) */
+          u = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(rf) && Object.prototype.hasOwnProperty.call(T.images || {}, rf) && typeof T.images[rf] === "string" ? T.images[rf].trim() : "";
+        } else u = String(n.getAttribute("src") || "").trim();           /* old manifests: the data: URI inside the tag */
         if (!IMGRE.test(u)) continue;                                  /* any other source: the picture is dropped */
         e.setAttribute("src", u); e.setAttribute("alt", String(n.getAttribute("alt") || "").slice(0, 300));
         var iw = dimOf(n.getAttribute("width")), ih = dimOf(n.getAttribute("height"));

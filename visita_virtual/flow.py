@@ -100,13 +100,14 @@ def safe_file_name(name: str, default: str = "visita") -> str:
     return (stem or default) + ".html"
 
 
-def build_manifest(visit, links: dict, map_pos: dict | None, lang: str, default_title: str = "", drawn=None, tags=None) -> dict:
+def build_manifest(visit, links: dict, map_pos: dict | None, lang: str, default_title: str = "", drawn=None, tags=None, images=None) -> dict:
     """The ``manifest`` that ``export.build.build_html`` takes (docs/FORMAT.md).
 
     ``map_pos``: ``{map id: {point id: (x, y)}}``, the maps that were drawn. A visit without floors and with one map keeps the
     first version's shape (``map``, ``points[].map``, asset ``__map``); any other gets ``maps`` and ``points[].pos`` (asset
     ``__map:<id>``). ``drawn``: the :class:`MapDef` of those maps (name, floor); a bare id is named after itself.
-    ``tags``: ``{point id: [tag]}`` (the labels projected, plus the hand-made ones); by default ``visit.tags``."""
+    ``tags``: ``{point id: [tag]}`` (the labels projected, plus the hand-made ones); by default ``visit.tags``.
+    ``images``: ``{name: data URI}``, the pictures the tags' ``html`` names with ``data-img`` (each one written once)."""
     tags = visit.tags if tags is None else tags
     map_pos = {k: v for k, v in (map_pos or {}).items() if v}
     by_id = {m.id: m for m in (drawn or ())}
@@ -132,6 +133,8 @@ def build_manifest(visit, links: dict, map_pos: dict | None, lang: str, default_
     manifest = {"title": visit.title.strip() or default_title or "Virtual visit",     # the page needs a title
                 "subtitle": visit.subtitle, "info": visit.info,
                 "lang": lang if lang in ("ca", "es", "en") else "en", "points": pts}
+    if images:
+        manifest["images"] = dict(images)
     if floors:
         manifest["floors"] = [{"id": f.id, "name": f.name, "north": 0, **({"color": f.color} if f.color else {})}
                               for f in floors.values()]
@@ -205,7 +208,7 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
             result.warnings.append(("Not linked to the rest: {names}", {"names": ", ".join(islands)}))
 
     # labels: the 3D anchors, as angles from each point that sees them
-    tags = dict(visit.tags or {})
+    tags, images = dict(visit.tags or {}), {}
     from . import labels as _L
     anchors = _L.visible_labels(list(getattr(visit, "labels", None) or []))      # a hidden label is not in the page
     if anchors:
@@ -216,10 +219,10 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
         projected, seen = deps.project_labels(visit.points, anchors, scene)
         tags = L.merge_manual(projected, tags)
         result.warnings += L.warnings_for(anchors, seen)
-        weight = L.tags_weight(projected)
+        images = L.used_images(scene, anchors, tags)                  # each picture once, only if a panorama shows it
+        weight = L.tags_weight(tags, images)
         if weight > L.WEIGHT_WARN:
-            result.warnings.append(("The labels weigh {mb} MB in the page (a picture is repeated in every panorama that sees its label). "
-                                    "Use fewer or smaller pictures.", {"mb": f"{weight / 1e6:.1f}"}))
+            result.warnings.append(("The labels weigh {mb} MB in the page. Use fewer or smaller pictures.", {"mb": f"{weight / 1e6:.1f}"}))
         check()
 
     # maps (every map scene, with the points it shows): 0.70 .. 0.95
@@ -245,7 +248,7 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
     # the page: 0.95 .. 1
     say(STAGES[2][1], "Writing the page…")
     out_path = out_dir / safe_file_name(opts.file_name)
-    manifest = build_manifest(visit, links, map_pos, opts.lang, default_title=out_path.stem, drawn=made, tags=tags)
+    manifest = build_manifest(visit, links, map_pos, opts.lang, default_title=out_path.stem, drawn=made, tags=tags, images=images)
     result.html = Path(deps.build_html(manifest, assets, out_path, theme=opts.theme, css_extra=opts.css_extra,
                                        image_format="jpeg", quality=opts.quality, mode=opts.mode))
     say(1.0, "Done.")

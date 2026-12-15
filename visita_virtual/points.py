@@ -190,6 +190,29 @@ def _restore(scene, st: dict) -> None:
             scene.bump_sections()
 
 
+_ADOPTERS: list = []          # weak references to ``fn(scene, version_before)``: who must know an edit left the model alone
+
+
+def add_adopter(fn) -> None:
+    """``fn(scene, before)`` is called after every visit edit (do, undo, redo) with the version the document had before it. The
+    panel gives it ``SeenIndex.adopt``: our edits bump ``scene.version`` without touching the geometry, so the triangles the index
+    collected stay and are not collected again. Held weakly (a bound method of a panel that is gone drops out)."""
+    import weakref
+    _ADOPTERS.append(weakref.WeakMethod(fn) if hasattr(fn, "__self__") else (lambda: fn))
+
+
+def _adopted(scene, before: int) -> None:
+    for ref in list(_ADOPTERS):
+        fn = ref()
+        if fn is None:
+            _ADOPTERS.remove(ref)
+            continue
+        try:
+            fn(scene, before)
+        except Exception:  # noqa: BLE001 - a courtesy to the index; an edit never fails because of it
+            pass
+
+
 class VisitCommand(Command):
     """``mutate(scene)`` as ONE undo step: scenes, their data, the folder, the
     visit's data and the section plane all go back together."""
@@ -203,6 +226,7 @@ class VisitCommand(Command):
         self._after = None
 
     def do(self, scene) -> None:
+        before = scene.version                      # (restoring the planes bumps it too: the version to adopt is this one)
         if self._after is None:
             self._before = _state(scene)
             try:
@@ -214,10 +238,13 @@ class VisitCommand(Command):
         else:
             _restore(scene, self._after)
         scene.version += 1
+        _adopted(scene, before)
 
     def undo(self, scene) -> None:
+        before = scene.version
         _restore(scene, self._before)
         scene.version += 1
+        _adopted(scene, before)
 
 
 def run(history, mutate) -> bool:

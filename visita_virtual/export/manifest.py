@@ -2,11 +2,21 @@
 """Validation of the manifest (format in docs/FORMAT.md). Standard library only."""
 from __future__ import annotations
 
+import base64
+import binascii
 import math
+import re
 from pathlib import Path
 
 LANGS = ("ca", "es", "en")
 TAG_ICONS = ("info", "material", "door", "window", "light", "plant", "stairs", "star")
+#: Pictures of the labels (``images``): the name, a data URI of a real JPEG/PNG/WebP, a size limit (decoded bytes).
+IMAGE_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+IMAGE_URI = re.compile(r"data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})")
+MAX_IMAGE_BYTES = 300_000
+MAX_IMAGES = 200
+_IMG_USE = re.compile(r"<img\b[^>]*?\bdata-img\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", re.I)
+_MAGIC = {"jpeg": b"\xff\xd8\xff", "png": b"\x89PNG\r\n\x1a\n", "webp": b"RIFF"}
 
 
 class ManifestError(ValueError):
@@ -43,6 +53,32 @@ def validate_manifest(manifest, assets=None) -> list[dict]:
     lang = manifest.get("lang", "en")
     if lang not in LANGS:
         bad("lang_unknown", f"'lang' is {lang!r}; supported: {', '.join(LANGS)}.", field="lang")
+
+    images = manifest.get("images")
+    image_ids = set()
+    if images is not None:
+        if not isinstance(images, dict) or len(images) > MAX_IMAGES:
+            bad("images_invalid", f"'images' must be an object {{name: data URI}} with at most {MAX_IMAGES} pictures.", field="images")
+        else:
+            for ref, uri in images.items():
+                f = f"images[{ref!r}]"
+                if not isinstance(ref, str) or not IMAGE_REF.fullmatch(ref):
+                    bad("image_name_invalid", f"{f}: the name must be 1-64 letters, digits, '_' or '-'.", field="images")
+                    continue
+                m = IMAGE_URI.fullmatch(uri) if isinstance(uri, str) else None
+                data = None
+                if m and len(m.group(2).rstrip("=")) % 4 != 1:
+                    try:
+                        data = base64.b64decode(m.group(2), validate=True)
+                    except (binascii.Error, ValueError):
+                        data = None
+                if (data is None or not data.startswith(_MAGIC[m.group(1)])
+                        or (m.group(1) == "webp" and data[8:12] != b"WEBP")):
+                    bad("image_data_invalid", f"{f} must be a data:image/jpeg|png|webp;base64 URI of a real picture.", field="images")
+                elif len(data) > MAX_IMAGE_BYTES:
+                    bad("image_too_big", f"{f} is {len(data)} bytes; the limit is {MAX_IMAGE_BYTES}.", field="images")
+                else:
+                    image_ids.add(ref)
 
     points = manifest.get("points")
     if not isinstance(points, list) or not points:
@@ -169,6 +205,11 @@ def validate_manifest(manifest, assets=None) -> list[dict]:
                 bad("not_text", f"Point {pid!r}: {f} 'text' must be text.", point=pid, field=f)
             if "html" in t and t["html"] is not None and not isinstance(t["html"], str):
                 bad("tag_html", f"Point {pid!r}: {f} 'html' must be text (cleaned HTML, see docs/FORMAT.md).", point=pid, field=f)
+            elif t.get("html"):
+                for m in _IMG_USE.finditer(t["html"]):
+                    ref = next(g for g in m.groups() if g is not None)
+                    if ref not in image_ids:
+                        bad("image_unknown", f"Point {pid!r}: {f} uses the picture {ref!r}, which is not (valid) in 'images'.", point=pid, field=f)
             if t.get("icon") is not None and t["icon"] not in TAG_ICONS:
                 bad("tag_icon", f"Point {pid!r}: {f} icon {t['icon']!r} unknown; use one of {', '.join(TAG_ICONS)}.", point=pid, field=f)
 

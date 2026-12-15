@@ -492,12 +492,164 @@ def test_picture_goes_to_the_manifest_and_is_clean_and_heavy_labels_warn(made, q
     manifest = next(c for c in calls.log if c[0] == "html")[1]
     tags = [t for p in manifest["points"] for t in p["tags"]]
     assert len(tags) == 2
+    assert len(manifest["images"]) == 1                                           # ONE copy of the picture, however many panoramas see it
+    ref = next(iter(manifest["images"]))
     for t in tags:
         assert t["html"].count("<img ") == 1 and 'alt="A &lt;wall&gt;"' in t["html"] and t["text"] == "[A <wall>]Wall"
+        assert f'data-img="{ref}"' in t["html"] and "base64" not in t["html"]      # named, not carried
         assert R._clean_text(t["html"]) == t["html"]                                # what the viewer gets is already clean
         assert 'width="480" height="320"' in t["html"]
+    assert validate_manifest(manifest) == []
     assert [i for i in validate_manifest(manifest) if i["code"].startswith("tag")] == []
     assert not any("MB" in w[0] for w in res.warnings)
     monkeypatch.setattr(L, "WEIGHT_WARN", 1000)
     res = flow.generate(app, P.to_visit(app.scene), flow.Options(out_dir=tmp_path), deps=deps)
     assert any("weigh" in w[0] for w in res.warnings)
+
+
+def test_the_preview_is_what_the_page_shows_and_empty_marks_leave_nothing_to_preview(made):
+    panel, app = made
+    form = panel.labels.popover.form
+    shown = {}
+    for source in ("Concrete<b></b>", "<b></b>", "  \n  ", "plain", "one\ntwo", "<b>bold</b>", "x <i></i><b>y</b>"):
+        form.text.setPlainText(source)
+        shown[source] = (not form.preview.isHidden(), form.preview.toPlainText())
+    assert shown["Concrete<b></b>"][0] is False and shown["<b></b>"][0] is False
+    assert shown["  \n  "][0] is False and shown["plain"][0] is False
+    assert shown["one\ntwo"] == (True, "one\ntwo") and shown["<b>bold</b>"] == (True, "bold")
+    assert shown["x <i></i><b>y</b>"][0] is True
+    form.text.setPlainText("x <b>y</b>")
+    assert R.export_fields("x <b>y</b>")["html"] == "x <b>y</b>" and "<b>" in form.preview.toHtml() or "y" in form.preview.toPlainText()
+
+
+# ---- pictures kept once (manifest ``images``) -----------------------------------------------------
+
+import base64 as _b64  # noqa: E402
+
+
+def _uri(kind="png", payload=b"x" * 40):
+    magic = {"png": b"\x89PNG\r\n\x1a\n", "jpeg": b"\xff\xd8\xff\xe0", "webp": b"RIFF\x00\x00\x00\x00WEBP"}[kind]
+    return f"data:image/{kind};base64," + _b64.b64encode(magic + payload).decode()
+
+
+def _man(images, html='<img data-img="a1" alt="x">'):
+    return {"title": "T", "points": [{"id": "p", "tags": [{"yaw": 0, "pitch": 0, "text": "t", "html": html}]}], **({"images": images} if images is not None else {})}
+
+
+def _codes(m):
+    return sorted({i["code"] for i in validate_manifest(m)})
+
+
+def test_images_dictionary_is_validated_with_stable_codes():
+    assert _codes(_man({"a1": _uri()})) == []
+    assert _codes(_man({"a1": _uri("jpeg")})) == [] and _codes(_man({"a1": _uri("webp")})) == []
+    assert _codes(_man({})) == ["image_unknown"]                                   # named but not there
+    assert _codes(_man({"b": _uri()})) == ["image_unknown"]
+    assert _codes(_man(["a1"])) == ["image_unknown", "images_invalid"] or _codes(_man(["a1"])) == ["images_invalid"]
+    assert "images_invalid" in _codes(_man("x"))
+    assert "image_name_invalid" in _codes(_man({"__proto__": _uri()}))
+    assert "image_name_invalid" in _codes(_man({"a b": _uri()}))
+    for bad in ("http://evil.example/x.png", "data:image/svg+xml;base64,PHN2Zy8+", "data:image/png;base64,@@@@", _uri("png")[:-3],
+                "data:image/jpeg;base64," + _b64.b64encode(b"not a jpeg").decode(), 5, None):
+        assert "image_data_invalid" in _codes(_man({"a1": bad})), bad
+    assert "image_too_big" in _codes(_man({"a1": _uri("jpeg", b"x" * 300_001)}))
+    assert _codes(_man({"a1": _uri("jpeg", b"x" * 290_000)})) == []
+    assert "images_invalid" in _codes(_man({f"k{i}": _uri() for i in range(201)}, html=""))
+
+
+def test_img_with_a_name_is_cleaned_and_a_bad_name_is_dropped():
+    assert R.clean_html('<img data-img="abc_1-2" alt="a&b" width="10" height="5">') == '<img data-img="abc_1-2" alt="a&amp;b" width="10" height="5">'
+    for bad in ('data-img="__proto__"', 'data-img="a b"', 'data-img="a&quot; onerror=&quot;x"', 'data-img="../x"', "data-img=\"\" src=http://e/x"):
+        assert R.clean_html(f"<img {bad}>") == "", bad
+    assert R.clean_html('<img data-img="ok" src="http://evil/x.png" onerror="x">') == '<img data-img="ok" alt="">'     # only the name counts
+    assert R.image_refs('<b>x</b><img data-img="a1"><img data-img="a1"><img data-img="b2" alt="y">') == ["a1", "b2"]
+
+
+def test_a_label_seen_from_four_points_weighs_one_copy(made, qapp, tmp_path):
+    panel, app = made
+    lc = panel.labels
+    for x in (2, 4, 6, 8):
+        P.add_point(app.history, app.scene, app.viewport.camera, (x, 3, 0), None, alt=1.6)
+    L.add_label(app.history, app.scene, (5.0, 0.0, 1.5), (0, 1, 0), "x", "info")
+    lc.start_tool()
+    lc.popover.open_for("e1", "Wall", "info", None)
+    import random
+    img = _photo(qapp)
+    from PySide6.QtGui import QColor
+    rnd = random.Random(1)
+    for _ in range(600):                                     # noise: a photograph does not compress to nothing
+        img.setPixelColor(rnd.randrange(900), rnd.randrange(600), QColor(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256)))
+    lc.popover.form.add_image(img, "pic")
+    lc.popover.finish()
+    deps, calls = make_deps()
+    flow.generate(app, P.to_visit(app.scene), flow.Options(out_dir=tmp_path), deps=deps)
+    manifest = next(c for c in calls.log if c[0] == "html")[1]
+    tags = [t for p in manifest["points"] for t in p["tags"]]
+    assert len(tags) >= 2
+    (uri,) = manifest["images"].values()
+    blob = json.dumps(manifest)
+    assert blob.count(uri) == 1                              # the data is written ONCE, whatever the number of panoramas
+    assert len(blob) < len(uri) * 1.2 + 20000
+    from visita_virtual.export import build_html
+    from fakes import make_deps as _md  # noqa: F401
+    assert L.tags_weight({p["id"]: p["tags"] for p in manifest["points"]}, manifest["images"]) < len(uri) * 1.2 + 5000
+
+
+def test_only_used_pictures_are_exported(made, qapp, tmp_path):
+    panel, app = made
+    P.add_point(app.history, app.scene, app.viewport.camera, (2, 3, 0), None, alt=1.6)
+    L.add_label(app.history, app.scene, (4.0, 0.0, 1.5), (0, 1, 0), "x", "info")
+    L.add_media(app.scene, _uri())                           # a picture nobody uses
+    lc = panel.labels
+    lc.start_tool()
+    lc.popover.open_for("e1", "Wall", "info", None)
+    lc.popover.form.add_image(_photo(qapp), "pic")
+    lc.popover.finish()
+    assert len(L.media(app.scene)) == 2
+    deps, calls = make_deps()
+    flow.generate(app, P.to_visit(app.scene), flow.Options(out_dir=tmp_path), deps=deps)
+    manifest = next(c for c in calls.log if c[0] == "html")[1]
+    assert len(manifest["images"]) == 1
+
+
+def test_orphan_pictures_are_pruned_without_losing_undo(made, qapp):
+    panel, app = made
+    sc, h = app.scene, app.history
+    L.add_label(h, sc, (4.0, 0.0, 1.5), (0, 1, 0), "x", "info")
+    lc = panel.labels
+    lc.start_tool()
+    lc.popover.open_for("e1", "Wall", "info", None)
+    lc.popover.form.add_image(_photo(qapp), "pic")
+    lc.popover.finish()
+    (ref,) = L.media(sc)
+    assert L.prune_media(h, sc) == 0                         # in use: nothing to do, no undo step
+    L.remove_label(h, sc, "e1")
+    n = len(h._undo) if hasattr(h, "_undo") else None
+    assert L.prune_media(h, sc) == 1 and L.media(sc) == {}
+    h.undo()                                                 # the picture is back...
+    assert ref in L.media(sc) and L.get(sc, "e1") is None
+    h.undo()                                                 # ...so undoing the label's removal finds it
+    assert L.get(sc, "e1")["images"][0]["ref"] == ref and L.resolved_images(sc, L.get(sc, "e1"))
+    h.redo()
+    h.redo()
+    assert L.media(sc) == {} and L.get(sc, "e1") is None
+    h.undo(); h.undo()
+    assert L.resolved_images(sc, L.get(sc, "e1"))
+    assert n is None or n >= 1
+
+
+def test_closing_the_tool_prunes_the_unused_pictures(made, qapp):
+    panel, app = made
+    lc = panel.labels
+    L.add_label(app.history, app.scene, (4.0, 0.0, 1.5), (0, 1, 0), "x", "info")
+    lc.start_tool()
+    lc.popover.open_for("e1", "Wall", "info", None)
+    lc.popover.form.add_image(_photo(qapp), "pic")
+    lc.popover.finish()
+    L.remove_label(app.history, app.scene, "e1")
+    assert len(L.media(app.scene)) == 1
+    lc._tool_state(False)
+    assert L.media(app.scene) == {}
+    app.history.undo()
+    app.history.undo()
+    assert L.resolved_images(app.scene, L.get(app.scene, "e1"))

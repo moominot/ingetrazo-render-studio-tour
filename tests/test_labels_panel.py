@@ -216,3 +216,35 @@ def test_a_new_label_seen_by_two_points_is_never_shown_as_unseen(made):
     panel.labels.count()
     assert [i.split("|")[0] for _k, i, _t in label_rows(panel)] == ["p1", "p2"]
     assert not [t for t in panel.tree.top_items() if panel.tree.kind_of(t) == "unseen"]
+
+
+def test_editing_a_point_does_not_collect_the_triangles_again(made):
+    panel, app = made
+    two_points_and_a_wall_label(panel, app)
+    idx = panel.labels.index
+    assert idx.ready and idx.tris is not None and idx.stats["builds"] == 1
+    view = P.point_views(app.scene)[0]
+    other = P.data_of(P.point_views(app.scene)[1])["id"]
+    panel.apply_point(view, dict(name="Entrance"))
+    panel.apply_point(view, dict(text="The way in"))
+    P.set_links(app.history, app.scene, view, manual=[other], excluded=[]) if hasattr(P, "set_links") else None
+    P.set_point(app.history, app.scene, view, text="Another text", links_manual=[other], links_excluded=[])
+    panel._done()
+    assert idx.tris is not None and idx.tris_version == app.scene.version
+    panel.labels.count()
+    assert idx.stats["builds"] == 1 and idx.ready
+    app.history.undo()
+    app.history.redo()
+    panel.labels.count()
+    assert idx.stats["builds"] == 1 and idx.tris_version == app.scene.version
+    assert [i.split("|")[0] for _k, i, _t in label_rows(panel)] == ["p1", "p2"]
+
+
+def test_a_change_of_the_model_still_collects_them_again(made):
+    panel, app = made
+    two_points_and_a_wall_label(panel, app)
+    idx = panel.labels.index
+    app.scene.version += 1                      # the geometry changed outside the visit
+    panel.refresh()
+    panel.labels.count()
+    assert idx.stats["builds"] == 2

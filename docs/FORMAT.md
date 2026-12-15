@@ -54,7 +54,7 @@ El manifest és un JSON que descriu la visita. `visita_virtual.export.build.buil
 
 ### HTML de les etiquetes (`tags[].html`)
 
-Subconjunt segur: `b`, `strong`, `i`, `em`, `u`, `br`, `p`, `ul`, `ol`, `li`, `h3`, `h4`, `a` i `img`. **Cap atribut** excepte `href` a `a` (només amb esquema `http:`, `https:` o `mailto:`) i, a `img`, `src`, `alt`, `width` i `height` (vegeu «Imatges»). Res d'estils, classes, `script`, `style`, `iframe`, `svg`, esdeveniments (`onclick`, `onerror`…) ni `javascript:`; `data:` només com a `src` d'una imatge (vegeu «Imatges»). Exemple:
+Subconjunt segur: `b`, `strong`, `i`, `em`, `u`, `br`, `p`, `ul`, `ol`, `li`, `h3`, `h4`, `a` i `img`. **Cap atribut** excepte `href` a `a` (només amb esquema `http:`, `https:` o `mailto:`) i, a `img`, `src`, `alt`, `width` i `height` (vegeu «Imatges»; `data-img` també). Res d'estils, classes, `script`, `style`, `iframe`, `svg`, esdeveniments (`onclick`, `onerror`…) ni `javascript:`; `data:` només com a `src` d'una imatge (vegeu «Imatges»). Exemple:
 
 ```json
 {"yaw": 30, "pitch": 5, "icon": "material",
@@ -62,7 +62,21 @@ Subconjunt segur: `b`, `strong`, `i`, `em`, `u`, `br`, `p`, `ul`, `ol`, `li`, `h
  "html": "<h3>Gres porcel·lànic</h3><p>Format <b>60×60</b>, <i>mat</i>.</p><ul><li>Rectificat</li><li>Classe 3</li></ul><p><a href=\"https://exemple.cat/gres\">Més informació</a></p>"}
 ```
 
-**Imatges (`img`).** L'exportador les **incrusta**: la imatge enganxada s'escala (uns 480 px d'ample és suficient; JPEG o WebP) i va dins `html` com a `<img src="data:image/jpeg;base64,…" alt="descripció" width="480" height="320">`. Així la visita continua sent un sol fitxer i funciona sense connexió. El visor només accepta `src` amb `data:image/jpeg|png|webp;base64,…`: qualsevol altra font (`http(s):`, `svg+xml`, rutes, `javascript:`) fa que la imatge es descarti, i **mai** es demana res a la xarxa (així ningú no pot rastrejar qui obre la visita). `alt` s'admet com a text (màx. 300 caràcters); `width` i `height` només si són tots dos enters positius (reserven la forma de la imatge mentre carrega). Estil: `max-width:100%`. Pes aproximat: 30–60 KB per imatge de 480 px; convé escalar-les i no passar-se amb el nombre per etiqueta. Un toc sobre una imatge d'una etiqueta oberta l'amplia a pantalla completa (un toc o `Esc` la tanca).
+**Imatges (`img`) i el diccionari `images`.** L'exportador les **incrusta**, però **cada imatge s'escriu una sola vegada**: el manifest porta, a nivell arrel, un diccionari `images` i l'`html` de les etiquetes només la **nomena**:
+
+```json
+{"images": {"3f9a0c…": "data:image/jpeg;base64,/9j/4AAQ…"},
+ "points": [{"id": "a", "tags": [{"yaw": 30, "pitch": 5, "text": "[Façana]", "html": "<img data-img=\"3f9a0c…\" alt=\"Façana\" width=\"480\" height=\"320\">"}]}]}
+```
+
+- Una etiqueta amb imatge visible des de 4 panoramas porta 4 vegades `<img data-img="…">` (uns 80 bytes cadascun) i **una sola** còpia de les dades a `images`: el pes és ~1 còpia de la imatge, no 4. Només s'exporten les imatges que algun `html` fa servir.
+- **Nom** (`data-img`): 1–64 caràcters, lletres, xifres, `_` i `-`, començant per lletra o xifra (l'extensió fa servir el sha-1 de les dades, 20 caràcters). `__proto__`, espais, cometes… no són noms.
+- **Valor**: `data:image/jpeg|png|webp;base64,…` que descodifiqui de debò i comenci amb els bytes d'aquest format; màx. **300 000 bytes** descodificats per imatge; màx. 200 imatges.
+- Escalat: uns 480 px d'ample (JPEG, q~80). Pes habitual 30–60 KB per imatge.
+- **El visor** resol `data-img` **només** des de `images` (propietat pròpia, nom amb la forma de dalt) i torna a comprovar el valor amb la llista blanca (`data:image/jpeg|png|webp;base64`); un nom desconegut o un valor no vàlid fa que la imatge es descarti. **Mai** es fa servir un `src` de l'etiqueta si hi ha `data-img`, i **mai** es demana res a la xarxa (així ningú no pot rastrejar qui obre la visita).
+- **Compatibilitat**: un manifest antic amb `<img src="data:image/…;base64,…">` dins l'`html` continua funcionant (el visor accepta aquest `src` si és un `data:` de jpeg/png/webp; qualsevol altra font — `http(s):`, `svg+xml`, rutes, `javascript:` — fa que la imatge es descarti).
+- `alt` com a text (màx. 300 caràcters); `width` i `height` només si tots dos són enters positius (reserven la forma de la imatge mentre carrega). Estil: `max-width:100%`. Un toc sobre una imatge d'una etiqueta oberta l'amplia a pantalla completa (un toc o `Esc` la tanca).
+- **Validació** (`validate_manifest`, codis estables): `images_invalid` (no és un objecte o en té més de 200), `image_name_invalid` (nom no permès), `image_data_invalid` (no és un `data:image/jpeg|png|webp;base64` d'una imatge real), `image_too_big` (supera els 300 000 bytes), `image_unknown` (un `html` nomena una imatge que no hi és o no és vàlida). `build_html` treu del diccionari les imatges que cap `html` no fa servir.
 
 **Defensa en profunditat:** l'exportador neteja, però el visor **torna a netejar** sempre: analitza l'`html` amb `DOMParser` (inert), i reconstrueix l'arbre node a node amb aquesta llista blanca (un element desconegut perd l'etiqueta i conserva el text; `script`, `style`, `iframe`, `svg`… es descarten amb el contingut; un `a` amb `href` no permès perd l'enllaç). Els `a` s'obren en pestanya nova amb `target="_blank" rel="noopener noreferrer"`. `html` ha de ser text (`tag_html` si no); no es valida el contingut, el visor no es refia de res.
 
@@ -87,7 +101,7 @@ Al visor, el text d'una etiqueta no es talla: en passar-hi per sobre o prop del 
 
 ## 4. Validació
 
-`build_html` llança `ManifestError` (subclasse de `ValueError`) **amb tots els problemes alhora**, sense escriure res. `error.issues` és una llista de `{"code","point","field","message"}` (el `code` és estable i es pot traduir; el missatge és en anglès). `validate_manifest(manifest, assets=None)` torna només la llista. Codis: `manifest_not_object`, `title_missing`, `lang_unknown`, `points_missing`, `point_not_object`, `point_id_missing`, `point_duplicate`, `start_unknown`, `map_invalid`, `floors_invalid`, `floor_duplicate`, `floor_unknown`, `maps_invalid`, `map_duplicate`, `map_floor_unknown`, `pos_invalid`, `map_unknown`, `map_pos_invalid`, `map_pos_range`, `link_not_object`, `link_unknown`, `link_self`, `not_number`, `not_text`, `pitch_range`, `tag_not_object`, `tag_angles`, `tag_icon`, `tag_html`, `image_missing`, `image_file`, `image_format`, `map_image_missing`, `map_image_file`.
+`build_html` llança `ManifestError` (subclasse de `ValueError`) **amb tots els problemes alhora**, sense escriure res. `error.issues` és una llista de `{"code","point","field","message"}` (el `code` és estable i es pot traduir; el missatge és en anglès). `validate_manifest(manifest, assets=None)` torna només la llista. Codis: `manifest_not_object`, `title_missing`, `lang_unknown`, `points_missing`, `point_not_object`, `point_id_missing`, `point_duplicate`, `start_unknown`, `map_invalid`, `floors_invalid`, `floor_duplicate`, `floor_unknown`, `maps_invalid`, `map_duplicate`, `map_floor_unknown`, `pos_invalid`, `map_unknown`, `map_pos_invalid`, `map_pos_range`, `link_not_object`, `link_unknown`, `link_self`, `not_number`, `not_text`, `pitch_range`, `tag_not_object`, `tag_angles`, `tag_icon`, `tag_html`, `images_invalid`, `image_name_invalid`, `image_data_invalid`, `image_too_big`, `image_unknown`, `image_missing`, `image_file`, `image_format`, `map_image_missing`, `map_image_file`.
 
 ## 5. Temes i CSS propi
 

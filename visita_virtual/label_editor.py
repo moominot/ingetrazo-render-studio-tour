@@ -77,6 +77,9 @@ def _image_icon() -> QIcon:
     return QIcon(pm)
 
 
+from html import escape as html_escape  # noqa: E402
+
+
 class _TextEdit(QPlainTextEdit):
     committed = Signal()
     image_pasted = Signal(object)
@@ -168,19 +171,22 @@ class LabelForm(QWidget):
         self.image_button.clicked.connect(lambda _c=False: self._pick_image())
         bar.addWidget(self.image_button)
         self.format_buttons.append(self.image_button)
-        bar.addSpacing(4)
+        bar.addStretch(1)
+        lay.addLayout(bar)
         self.icon_box = QComboBox()
         self.icon_box.setIconSize(QSize(20, 20))
         self.icon_box.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.icon_box.setMinimumContentsLength(3)
-        self.icon_box.setMinimumWidth(56)
+        self.icon_box.setMinimumContentsLength(12)
         self.icon_box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.icon_box.setToolTip(tr("The icon the label has in the visit."))
         for key, name in ICON_NAMES:
             self.icon_box.addItem(icons.icon("tag_" + key), tr(name), key)
         self.icon_box.activated.connect(self._icon_picked)
-        bar.addWidget(self.icon_box, 1)
-        lay.addLayout(bar)
+        names = [self.icon_box.itemText(i) for i in range(self.icon_box.count())]
+        wide = max((self.icon_box.fontMetrics().horizontalAdvance(n) for n in names), default=60) + 20 + 44
+        self.icon_box.setMinimumWidth(min(wide, 200))                  # the longest name, an icon and the arrow: never cut
+        self.icon_box.view().setMinimumWidth(wide)
+        lay.addWidget(self.icon_box)               # on its own row: beside the six buttons there is no room in a narrow window
 
         self.images_box = QVBoxLayout()
         self.images_box.setContentsMargins(0, 0, 0, 0)
@@ -365,11 +371,21 @@ class LabelForm(QWidget):
             self._update_preview()
 
     def _update_preview(self) -> None:
-        source = self.text.toPlainText()
-        rich = R.looks_like_html(source) or "\n" in source.strip() or bool(self._images)
+        """The preview is what the page will show: exactly the ``html`` that :func:`rich_text.export_fields` gives. It is there only when
+        that differs from the plain text (markup that does something, several lines, a picture): empty marks such as ``<b></b>``,
+        spaces or blank lines leave nothing to preview."""
+        fields = R.export_fields(self.text.toPlainText(), self._resolved())
+        cleaned = fields.get("html", "")
+        visible = cleaned
+        while True:                                               # marks with nothing inside do nothing on the page
+            shorter = re.sub(r"<(b|i|u|a|li|ul|ol|p|h3|h4)\b[^>]*></\1>", "", visible)
+            if shorter == visible:
+                break
+            visible = shorter
+        rich = bool(visible.strip()) and visible != html_escape(fields["text"], quote=False)
         self.preview.setVisible(rich)
         if rich:
-            self.preview.setHtml(R.clean_html(source, self._resolved()))
+            self.preview.setHtml(cleaned)
 
     def _commit_text(self) -> None:
         if self._loading:

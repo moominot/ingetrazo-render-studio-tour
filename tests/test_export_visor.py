@@ -119,3 +119,47 @@ def test_malicious_tag_runs_nothing_in_a_browser(tmp_path, assets):
 def test_viewer_only_takes_embedded_images():
     assert "data:image\\/(jpeg|png|webp);base64[,]" in JS and "lightbox" in JS and "closeLightbox" in JS
     assert "http" not in JS.split("var IMGRE")[1].split("\n")[0]
+
+
+# ---- pictures named in the tag (``data-img``), written once in ``images`` -------------------------
+
+_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+
+
+def test_build_sends_each_named_picture_once_and_only_the_used_ones(tmp_path, assets):
+    m = copy.deepcopy(manifest())
+    m["images"] = {"u1": _PNG, "unused": _PNG}
+    for p in m["points"][:2]:
+        p["tags"] = [{"yaw": 0, "pitch": 0, "text": "t", "html": '<img data-img="u1" alt="a" width="1" height="1">'}]
+    html = _html(tmp_path, assets, m)
+    assert html.count(_PNG) == 1 and '"unused"' not in html
+    m["images"] = {"u1": _PNG}
+    m["points"][0]["tags"][0]["html"] = '<img data-img="nope">'
+    assert any(i["code"] == "image_unknown" for i in validate_manifest(m, assets))
+
+
+def test_viewer_resolves_names_from_the_dictionary_only():
+    body = JS.split("function copyClean")[1].split("function cleanHtml")[0]
+    assert 'getAttribute("data-img")' in body and "hasOwnProperty" in body and "T.images" in body
+
+
+@pytest.mark.skipif(_browser() is None, reason="no Chrome/Edge found")
+def test_malicious_data_img_runs_nothing_in_a_browser(tmp_path, assets, monkeypatch):
+    from visita_virtual.export import build as _build
+    monkeypatch.setattr(_build, "validate_manifest", lambda *a, **k: [])      # the validator would refuse it: test the viewer, the last guard
+    m = copy.deepcopy(manifest())
+    m["title"] = "SAFE"
+    m["images"] = {"ok": _PNG}
+    html = ('<img data-img="ok" alt="good" width="1" height="1" onerror="document.title=\'PWN1\'">'
+            '<img data-img="__proto__"><img data-img="constructor"><img data-img="toString"><img data-img="nope">'
+            '<img data-img="ok&quot; onerror=&quot;document.title=\'PWN2\'" alt="q">'
+            '<img data-img="ok" src="https://evil.example/t.gif">')
+    m["points"][0]["tags"] = [{"yaw": 0, "pitch": 0, "text": "t", "html": html}]
+    out = build_html(m, assets, tmp_path / "evil.html")   # (the page is built from the manifest as it is; the viewer is the last guard)
+    r = subprocess.run([_browser(), "--headless=new", "--disable-gpu", "--no-sandbox", f"--user-data-dir={tmp_path / 'prof'}",
+                        "--virtual-time-budget=4000", "--dump-dom", out.as_uri()], capture_output=True, timeout=90)
+    dom = r.stdout.decode("utf-8", "replace")
+    assert "PWN" not in dom.split("<body")[0]
+    body = dom.split('<div id="marks"')[1].split('<div id="fade"')[0]
+    assert "onerror" not in body and "evil.example" not in body
+    assert body.count("<img") == 2 and body.count(_PNG) == 2         # the two that name "ok" (the dictionary's own picture)

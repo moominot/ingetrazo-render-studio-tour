@@ -2,6 +2,8 @@
 
 (Abans «Visita virtual»; el paquet i la carpeta continuen sent `visita_virtual`, i la carpeta d'escenes dels documents continua sent «Visita virtual», perquè no es trenquin les instal·lacions ni els documents.)
 
+**English.** An extension for [IngeTrazo](https://github.com/ingelibre/ingetrazo): mark viewpoints on the 3D model, let Blender (through Render Studio) render a 360° panorama of each, and export a **virtual tour as one HTML file** (zones with maps, links between points, labels with rich text, pictures and linked videos) that opens in any browser, phones included. It needs Render Studio and Blender 4.2+. Install it from IngeTrazo's extension manager, or copy the `visita_virtual` folder into IngeTrazo's plugins folder and restart. It is Python code with the same access to your computer as IngeTrazo: install it only if you trust it. GPL-3.0-or-later. Gyroscope, Cardboard and VR in the page only work when the HTML is served over https (for example from GitHub Pages).
+
 Extensió d'IngeTrazo: marca punts de vista sobre el model 3D, genera un panorama 360° de cada un amb Blender i exporta una **visita virtual en un sol fitxer HTML** (amb mapa, enllaços entre punts, text i etiquetes), que s'obre a qualsevol navegador, també al mòbil.
 
 Va lligada a **Render Studio**: la llum, el cel, el paisatge i l'estil de cada panorama són els ajustos de Render Studio de l'escena del punt.

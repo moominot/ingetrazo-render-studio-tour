@@ -69,8 +69,8 @@ Casa de prova (3 sales, 150 cares, CPU, Blender 5.3), dins una instància aïlla
 ## 4. Proves i com es llancen
 
 ```powershell
-$env:INGETRAZO_SRC='C:\Users\tonil\Documents\IngeTrazo\ingetrazo-src'; $env:QT_QPA_PLATFORM='offscreen'
-C:\Users\tonil\AppData\Local\Python\bin\python -m pytest tests/test_links.py tests/test_mapa.py tests/test_panos.py -q    # ~1 min, 27 proves
+$env:INGETRAZO_SRC='<carpeta del codi d IngeTrazo>'; $env:QT_QPA_PLATFORM='offscreen'
+python -m pytest tests/test_links.py tests/test_mapa.py tests/test_panos.py -q    # ~1 min, 27 proves
 ```
 - `VISITA_WORK_DIR` mou la carpeta de feina (per defecte la memòria cau de renders d'IngeTrazo: `…\cache\IngeTrazo\visita-virtual`; s'esborra en acabar).
 - Les proves de Blender salten si no es troba; les de Render Studio salten si no es troba (`RENDER_STUDIO_SRC`, per defecte el repo germà).

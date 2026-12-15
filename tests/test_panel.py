@@ -589,3 +589,48 @@ def test_hidden_modal_shows_progress_in_the_panel_and_comes_back_on_click(made):
     panel.generate_clicked()
     assert seen["running"] and "30 %" in seen["text"] and seen["back"]
     assert "Done" in panel.message.text()                                  # it was not cancelled
+
+
+def _paints(panel, app):
+    from PySide6.QtGui import QImage, QPainter
+    img = QImage(200, 200, QImage.Format_ARGB32)
+    img.fill(Qt.white)
+    p = QPainter(img)
+    panel._draw_markers(app.viewport, p)
+    p.end()
+    return any(img.pixelColor(x, y) != img.pixelColor(0, 0) for x in range(0, 200, 4) for y in range(0, 200, 4))
+
+
+def test_the_markers_in_the_3d_view_can_be_switched_off_and_it_is_remembered(made):
+    panel, app, _ = made
+    click_floor(panel)
+    saved = []
+    panel.settings.save = lambda: saved.append(panel.settings.show_markers)
+    assert panel.show_pts.isChecked() and _paints(panel, app)               # on by default
+    before = app.viewport.updates
+    panel.show_pts.setChecked(False)
+    assert not _paints(panel, app) and saved == [False] and app.viewport.updates > before
+    from visita_virtual.settings import Settings
+    assert "show_markers" in Settings.SAVED
+    panel.show_pts.setChecked(True)
+    assert _paints(panel, app)
+
+
+def test_the_markers_hide_by_themselves_when_the_tab_is_not_in_front(made, qapp):
+    from PySide6.QtWidgets import QLabel, QTabWidget
+    panel, app, _ = made
+    click_floor(panel)
+    tabs = QTabWidget()
+    tabs.addTab(QLabel("other"), "Other")
+    tabs.addTab(panel, "Visit")
+    tabs.show()
+    tabs.setCurrentIndex(1)
+    qapp.processEvents()
+    assert _paints(panel, app)
+    tabs.setCurrentIndex(0)
+    qapp.processEvents()
+    assert not _paints(panel, app)
+    tabs.setCurrentIndex(1)
+    qapp.processEvents()
+    assert _paints(panel, app)
+    tabs.hide()

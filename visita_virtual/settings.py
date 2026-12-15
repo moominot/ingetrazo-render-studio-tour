@@ -13,7 +13,7 @@ THEMES = ("clar", "fosc", "custom")
 
 
 class Settings:
-    SAVED = ("eye_height", "quality", "css_path", "max_dist", "max_links", "out_dir")
+    SAVED = ("eye_height", "quality", "css_path", "max_dist", "max_links", "out_dir", "show_markers")
 
     def __init__(self) -> None:
         self.eye_height = DEFAULT_EYE      # metres above the floor
@@ -22,6 +22,7 @@ class Settings:
         self.max_dist = 12.0               # longest link, metres
         self.max_links = 4
         self.out_dir = ""                  # where the last visit went
+        self.show_markers = True           # the points drawn over the 3D view
 
     def load(self) -> None:
         from PySide6.QtCore import QSettings

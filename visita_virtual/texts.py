@@ -110,6 +110,12 @@ _TABLE = {
         "Va al punto y abre la vista previa de Render Studio desde su ojo. Ajusta el cielo y la luz y pulsa "
         "Actualizar punto."),
     "Update point": ("Actualitza punt", "Actualizar punto"),
+    "Show the points in the 3D view (they hide by themselves when this tab is not the one in front).": (
+        "Mostra els punts al 3D (s'amaguen sols quan aquesta pestanya no és la visible).",
+        "Muestra los puntos en el 3D (se ocultan solos cuando esta pestaña no es la visible)."),
+    "Like «Update scene» in the Scenes tab, but the point keeps its eye and stays a 360° panorama: it takes the layers, style, shadows and Render Studio settings as they are now.": (
+        "Com «Actualitza l'escena» de la pestanya Escenes, però el punt conserva l'ull i continua sent un panorama 360°: agafa les capes, l'estil, les ombres i els ajustos de Render Studio tal com són ara.",
+        "Como «Actualizar escena» de la pestaña Escenas, pero el punto conserva el ojo y sigue siendo un panorama 360°: coge las capas, el estilo, las sombras y los ajustes de Render Studio tal como están ahora."),
     "Keep the settings as they are now (Render Studio, layers, style) in the point, where it stands.": (
         "Desa a l'escena del punt els ajustos tal com són ara (Render Studio, capes, estil), sense moure'l.",
         "Guarda en la escena del punto los ajustes tal como están ahora (Render Studio, capas, estilo), sin "

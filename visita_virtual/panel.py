@@ -212,8 +212,17 @@ class VisitPanel(QWidget):
         self.up_btn.clicked.connect(lambda _c=False: self.move_in_order(-1))
         self.down_btn = _button(tr("Down"), "down", tr("One place later in the order of its floor."))
         self.down_btn.clicked.connect(lambda _c=False: self.move_in_order(1))
+        self.show_pts = QToolButton()
+        self.show_pts.setCheckable(True)
+        self.show_pts.setChecked(bool(self.settings.show_markers))
+        self.show_pts.setFixedSize(28, 28)
+        self.show_pts.setIcon(icons.icon("look"))
+        self.show_pts.setIconSize(QSize(18, 18))
+        self.show_pts.setToolTip(tr("Show the points in the 3D view (they hide by themselves when this tab is not the one in front)."))
+        self.show_pts.toggled.connect(self._show_points_toggled)
         order.addWidget(self.up_btn, 0, 0)
         order.addWidget(self.down_btn, 0, 1)
+        order.addWidget(self.show_pts, 0, 2)
         box.addLayout(order)
 
         host = QWidget()
@@ -251,14 +260,6 @@ class VisitPanel(QWidget):
         self.links_list.setToolTip(LINKS_LEGEND_TIP())
         self.links_list.itemClicked.connect(self._cycle_link)
         box.addWidget(self.links_list)
-        self.open_edit = QLineEdit()
-        self.open_edit.setPlaceholderText(tr("Automatic: BIM doors and layers named door, porta, puerta…"))
-        self.open_edit.setToolTip(tr(
-            "Extra layers the links see through, separated by commas (what is tagged IfcDoor in the BIM panel always "
-            "is): a closed door is a way between two points, not a wall. The panoramas still show it."))
-        self.open_edit.editingFinished.connect(lambda: self._commit_open_layers())
-        form.addRow(tr("Doors"), self.open_edit)
-
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(4)
@@ -405,6 +406,14 @@ class VisitPanel(QWidget):
         self.css_button = _button(tr("CSS file…"), "open_file", tr("Your own style sheet, added after the theme."))
         self.css_button.clicked.connect(lambda _c=False: self._choose_css())
         form.addRow(self.css_button)
+        self.open_edit = QLineEdit()
+        self.open_edit.setPlaceholderText(tr("Automatic: BIM doors and layers named door, porta, puerta…"))
+        self.open_edit.setToolTip(tr(
+            "Extra layers the links see through, separated by commas (what is tagged IfcDoor in the BIM panel always "
+            "is): a closed door is a way between two points, not a wall. The panoramas still show it."))
+        self.open_edit.editingFinished.connect(lambda: self._commit_open_layers())
+        form.addRow(tr("Doors"), self.open_edit)
+
         self.size_combo = _narrow(QComboBox())
         for s in SIZES:
             self.size_combo.addItem(tr("{n} (preview)", n=s) if s == 1024 else str(s), s)
@@ -432,7 +441,7 @@ class VisitPanel(QWidget):
             "Update point."))
         self.edit_light.clicked.connect(lambda _c=False: self.edit_light_here())
         self.update_btn = _button(tr("Update point"), "update", tr(
-            "Keep the settings as they are now (Render Studio, layers, style) in the point, where it stands."))
+            "Like «Update scene» in the Scenes tab, but the point keeps its eye and stays a 360° panorama: it takes the layers, style, shadows and Render Studio settings as they are now."))
         self.update_btn.clicked.connect(lambda _c=False: self.update_here())
         self.add = _button(tr("Add point"), "add_point", tr("Click the floor of the model to put a point."),
                            checkable=True, height=42, icon=22)
@@ -1197,6 +1206,23 @@ class VisitPanel(QWidget):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(target if link == "open:file" else target.parent)))
 
     # ---- markers in the viewport -----------------------------------------------------------
+    def _show_points_toggled(self, on: bool) -> None:
+        self.settings.show_markers = bool(on)
+        self.settings.save()
+        self.app.viewport.update()
+
+    def _markers_wanted(self) -> bool:
+        """The switch is on and this tab is not hidden behind another one."""
+        return bool(self.settings.show_markers) and (self.parentWidget() is None or self.isVisibleTo(self.window()))
+
+    def showEvent(self, ev) -> None:  # noqa: N802 (Qt)
+        super().showEvent(ev)
+        self.app.viewport.update()
+
+    def hideEvent(self, ev) -> None:  # noqa: N802 (Qt)
+        super().hideEvent(ev)
+        self.app.viewport.update()
+
     def _install_overlay(self) -> None:
         try:
             self.app.add_overlay(self._draw_markers)
@@ -1208,7 +1234,7 @@ class VisitPanel(QWidget):
         from PySide6.QtCore import QPointF, QRectF
         from PySide6.QtGui import QColor, QPen
         scene = getattr(viewport, "scene", None)
-        if scene is None:
+        if scene is None or not self._markers_wanted():
             return
         views = P.point_views(scene)
         if not views:

@@ -537,10 +537,9 @@ def test_the_foot_has_only_preview_and_generate_and_preview_follows_the_selectio
     panel.preview_btn.click()
     assert opened == ["studio"]
     panel.tree.select_node("zone", panel.tree.id_of(panel.tree.zone_items()[0]))
-    panel.preview_btn.click()                                              # no point: a quick visit at 1024 px
-    html = next(c for c in calls.log if c[0] == "html")
-    assert html is not None
-    assert panel.settings.out_dir and any(p.name.endswith("-preview.html") for p in __import__("pathlib").Path(panel.settings.out_dir).glob("*.html"))
+    panel.preview_btn.click()                                              # no point: the preview from the 3D view as it is
+    assert opened == ["studio", "studio"]
+    assert not any(c[0] == "html" for c in calls.log)                     # the preview never makes the visit
 
 
 def test_update_point_shows_only_with_a_point_selected(made):

@@ -374,9 +374,12 @@ _TABLE = {
     'What the visit is and where it works.': (
         'Què és la visita i on funciona.',
         'Qué es la visita y dónde funciona.'),
-    "With a point selected: go to it and open Render Studio's preview from its eye (a 360° panorama). Set the sky and the light, then press Update point. Without a point: a quick visit at 1024 px.": (
-        'Amb un punt seleccionat: hi va i obre la vista prèvia de Render Studio des del seu ull (un panorama 360°). Ajusta el cel i la llum i prem Actualitza el punt. Sense punt: una visita ràpida a 1024 px.',
-        'Con un punto seleccionado: va a él y abre la vista previa de Render Studio desde su ojo (un panorama 360°). Ajusta el cielo y la luz y pulsa Actualizar punto. Sin punto: una visita rápida a 1024 px.'),
+    "Render Studio's preview, to change the scene, the lights and the materials. With a point selected it opens from its eye: then press Update point to keep what you set.": (
+        "La vista prèvia de Render Studio, per modificar l'escena, les llums i els materials. Amb un punt seleccionat s'obre des del seu ull: després prem Actualitza el punt per desar el que has ajustat.",
+        "La vista previa de Render Studio, para modificar la escena, las luces y los materiales. Con un punto seleccionado se abre desde su ojo: luego pulsa Actualizar punto para guardar lo que has ajustado."),
+    "Render Studio's preview is open: change the scene, the lights and the materials.": (
+        "La vista prèvia de Render Studio és oberta: modifica l'escena, les llums i els materials.",
+        "La vista previa de Render Studio está abierta: modifica la escena, las luces y los materiales."),
 }
 
 

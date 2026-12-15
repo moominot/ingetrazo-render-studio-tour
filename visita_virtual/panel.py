@@ -316,8 +316,8 @@ class VisitPanel(QWidget):
         grid.setContentsMargins(6, 4, 6, 2)
         grid.setSpacing(4)
         self.preview_btn = _button(tr("Preview"), "preview", tr(
-            "With a point selected: go to it and open Render Studio's preview from its eye (a 360° panorama). Set the sky and "
-            "the light, then press Update point. Without a point: a quick visit at 1024 px."), height=42, icon=22)
+            "Render Studio's preview, to change the scene, the lights and the materials. With a point selected it opens from "
+            "its eye: then press Update point to keep what you set."), height=42, icon=22)
         self.preview_btn.clicked.connect(lambda _c=False: self.preview_clicked())
         self.generate = _button(tr("Generate"), "generate", tr("Make the panoramas and the HTML page."),
                                 height=42, icon=22)
@@ -411,6 +411,7 @@ class VisitPanel(QWidget):
         try:
             scene = self.scene
             views = P.point_views(scene)
+            self.labels.refresh()             # first: who sees what is worked out again when something it depends on changed
             rows = self._tree_rows(scene)
             want, self._pending_sel = self._pending_sel or self._sel(), None
             if rows != self._rows:
@@ -426,7 +427,6 @@ class VisitPanel(QWidget):
             self._enable()
         finally:
             self._loading = False
-        self.labels.refresh()                 # who sees what is worked out again when something it depends on changed
 
     def _fill_tree(self, rows, want) -> None:
         tree = self.tree
@@ -778,9 +778,8 @@ class VisitPanel(QWidget):
 
     def edit_light_here(self) -> None:
         view = self._current_view()
-        if view is None:
-            return
-        self._show_scene(view)
+        if view is not None:
+            self._show_scene(view)
         panel = self._studio_panel()
         if panel is None or not hasattr(panel, "open_preview"):
             self.say(tr("Render Studio is not here. Set the light with the usual preview, then press Update point."),
@@ -789,7 +788,8 @@ class VisitPanel(QWidget):
         if panel.open_preview() is None:
             self.say(tr("Render Studio could not open its preview (is Blender found?)."), warn=True)
             return
-        self.say(tr("Set the sky and the light in the preview; then press Update point."))
+        self.say(tr("Set the sky and the light in the preview; then press Update point.") if view is not None
+                 else tr("Render Studio's preview is open: change the scene, the lights and the materials."))
 
     # ---- the add tool ----------------------------------------------------------------------
     def start_tool(self) -> None:
@@ -966,13 +966,10 @@ class VisitPanel(QWidget):
         self._exec(InfoDialog(self, tr("About the visit"), self.info_text()))
 
     def preview_clicked(self) -> None:
-        """A point selected: Render Studio's preview from its eye. Otherwise a quick visit at 1024 px."""
-        if self._worker is not None:
-            return
-        if self.current_id():
+        """Render Studio's preview, to change the scene, the lights and the materials: from the eye of the selected point, or from
+        the 3D view as it is when no point is selected. It never makes the visit."""
+        if self._worker is None:
             self.edit_light_here()
-        else:
-            self.generate_clicked(quick=True)
 
     def _theme_changed(self, _i) -> None:
         self.css_button.setVisible(self.theme_combo.currentData() == "custom")

@@ -311,10 +311,12 @@ def _add_label(p, ink):                       # a label with a plus
     p.restore()
 
 
-def _preview(p, ink):                         # a frame with a horizon and a sun: the picture you will get
-    p.drawRoundedRect(QRectF(5, 9, 38, 30), 4, 4)
-    _line(p, (5, 29), (43, 29))
-    _dot(p, 32, 19, 3.0)
+def _preview(p, ink):                         # a screen with a play mark: the same icon as Render Studio's preview
+    p.setBrush(Qt.NoBrush)
+    p.drawRoundedRect(QRectF(7, 10, 34, 24), 3, 3)
+    _line(p, (17, 41), (31, 41))
+    _line(p, (24, 34), (24, 41))
+    _fill(p, QPolygonF([QPointF(20, 16), QPointF(31, 22), QPointF(20, 28)]), 220)
 
 
 def _t_info(p, ink):                          # «i» in a circle

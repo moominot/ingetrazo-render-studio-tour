@@ -202,3 +202,17 @@ def test_the_toolbar_fits_the_narrow_tray(made):
     panel, _ = made
     panel.resize(240, 760)
     assert panel.zones_card.minimumSizeHint().width() <= 226
+
+
+def test_a_new_label_seen_by_two_points_is_never_shown_as_unseen(made):
+    panel, app = made
+    P.add_point(app.history, app.scene, app.viewport.camera, (2, 3, 0), None, alt=1.6)
+    P.add_point(app.history, app.scene, app.viewport.camera, (6, 3, 0), None, alt=1.6)
+    panel.refresh()
+    panel.labels.count()                                   # the count is up to date (and empty)
+    L.add_label(app.history, app.scene, (4.0, 0.0, 1.5), (0, 1, 0), "Wall", "info")      # as the tool does
+    panel._done()
+    assert not [t for t in panel.tree.top_items() if panel.tree.kind_of(t) == "unseen"]    # right after the add
+    panel.labels.count()
+    assert [i.split("|")[0] for _k, i, _t in label_rows(panel)] == ["p1", "p2"]
+    assert not [t for t in panel.tree.top_items() if panel.tree.kind_of(t) == "unseen"]

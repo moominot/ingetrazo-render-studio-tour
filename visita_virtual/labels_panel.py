@@ -70,7 +70,7 @@ class LabelsCard(QObject):
         """The ids of the labels no point sees (only said when the count is up to date)."""
         if not self._counted:
             return []
-        return [a["id"] for a in self._all() if not self.index.seen.get(a["id"])]
+        return [a["id"] for a in self._all() if a["id"] in self.index.seen and not self.index.seen[a["id"]]]   # (a new one is not known yet)
 
     # ---- showing the document ---------------------------------------------------------------
     def refresh(self) -> None:

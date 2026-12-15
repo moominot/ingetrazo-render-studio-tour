@@ -15,7 +15,7 @@ import html
 import re
 
 #: The tags that pass, as the cleaned HTML spells them.
-ALLOWED = ("b", "strong", "i", "em", "u", "br", "p", "ul", "ol", "li", "h3", "h4", "a")
+ALLOWED = ("b", "strong", "i", "em", "u", "br", "p", "ul", "ol", "li", "h3", "h4", "a", "img")
 _VOID = {"br"}
 _BREAKS = {"<br>"} | {f"<{t}>" for t in ("p", "ul", "ol", "li", "h3", "h4")} | {f"</{t}>" for t in ("p", "ul", "ol", "li", "h3", "h4")}
 _BLOCK = {"p", "ul", "ol", "li", "h3", "h4"}
@@ -23,6 +23,12 @@ SCHEMES = ("http", "https", "mailto")
 #: A label longer than this is cut (a label is a few lines; nothing is gained by a page worth of HTML).
 MAX_SOURCE = 4000
 MAX_DEPTH = 12
+#: An embedded image (decoded) may weigh this much; a bigger one is dropped. The editor scales to stay well under it.
+MAX_IMAGE_BYTES = 300_000
+MAX_ALT = 300
+_DATA_SRC = re.compile(r"data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})")
+_MAGIC = {"jpeg": (b"\xff\xd8\xff",), "png": (b"\x89PNG\r\n\x1a\n",), "webp": (b"RIFF",)}
+_MARKER = re.compile(r"\[img (\d+)\]")
 
 _ANY_ALLOWED = re.compile(r"<\s*/?\s*(?:" + "|".join(ALLOWED) + r")(?![a-z0-9])[^>]*>", re.I)
 _CONTROL = re.compile(r"[\x00-\x20\x7f-\x9f​-‏  ﻿]+")
@@ -46,6 +52,55 @@ def safe_href(value) -> str | None:
     if not m or m.group(1).lower() not in SCHEMES or len(raw) <= len(m.group(0)):
         return None
     return raw
+
+
+def safe_image_src(value) -> str | None:
+    """The ``src`` of an image when it is a ``data:image/jpeg|png|webp;base64,…`` URI that really holds that kind of image and is
+    not bigger than :data:`MAX_IMAGE_BYTES`; else None (a web address, a path, an SVG, a script: all dropped)."""
+    import base64
+    import binascii
+    raw = str(value or "").strip()
+    if len(raw) > MAX_IMAGE_BYTES * 4 // 3 + 64:
+        return None
+    m = _DATA_SRC.fullmatch(raw)
+    if not m or len(m.group(2).rstrip("=")) % 4 == 1:
+        return None
+    try:
+        data = base64.b64decode(m.group(2), validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    kind = m.group(1)
+    if len(data) > MAX_IMAGE_BYTES or not data.startswith(_MAGIC[kind][0]) or (kind == "webp" and data[8:12] != b"WEBP"):
+        return None
+    return raw
+
+
+def _img_tag(attrs: dict) -> str:
+    src = safe_image_src(html.unescape(attrs.get("src", "")))
+    if src is None:
+        return ""
+    alt = html.unescape(attrs.get("alt", ""))[:MAX_ALT]
+    size = ""
+    w, h = attrs.get("width", ""), attrs.get("height", "")
+    if w.isdigit() and h.isdigit() and 0 < int(w) <= 4096 and 0 < int(h) <= 4096:
+        size = f' width="{int(w)}" height="{int(h)}"'
+    return f'<img src="{src}" alt="{html.escape(alt, quote=True)}"{size}>'
+
+
+def expand_images(source: str, images) -> str:
+    """The text with each ``[img N]`` marker replaced by the ``<img>`` of the image number N in ``images``
+    (``[{"id", "src", "alt", "w", "h"}]``); a marker with no such image stays as it is."""
+    by_id = {int(i["id"]): i for i in (images or ()) if isinstance(i, dict) and str(i.get("id", "")).isdigit() and i.get("src")}
+    if not by_id:
+        return source
+
+    def one(m):
+        i = by_id.get(int(m.group(1)))
+        if i is None:
+            return m.group(0)
+        size = f' width="{int(i["w"])}" height="{int(i["h"])}"' if i.get("w") and i.get("h") else ""
+        return f'<img src="{i["src"]}" alt="{html.escape(str(i.get("alt") or "")[:MAX_ALT], quote=True)}"{size}>'
+    return _MARKER.sub(one, source)
 
 
 _TOKEN = re.compile(r"""
@@ -108,6 +163,8 @@ def _clean_tokens(text: str) -> str:
             _k, tag, attrs, raw, selfclosing = tok
             if tag not in ALLOWED:
                 out.append(_escape(raw))
+            elif tag == "img":
+                out.append(_img_tag(attrs))          # no end tag; an image with an unsafe source is simply dropped
             elif tag in _VOID:
                 out.append("<br>")
             elif selfclosing:
@@ -144,9 +201,13 @@ def _clean_tokens(text: str) -> str:
     return _BR_BEFORE_BLOCK.sub("", "".join(out))
 
 
-def clean_html(source) -> str:
-    """The label's text as safe HTML (see the module's docstring). Empty text gives ''."""
-    text = _norm(source)
+def clean_html(source, images=None) -> str:
+    """The label's text as safe HTML (see the module's docstring). Empty text gives ''. ``images``: see :func:`expand_images`."""
+    return _clean_text(expand_images(_norm(source), images))
+
+
+def _clean_text(text: str) -> str:
+    """:func:`clean_html` of a text that is already cut and has its pictures in."""
     if not text.strip():
         return ""
     if not looks_like_html(text):
@@ -170,6 +231,9 @@ def _plain_from_clean(cleaned: str) -> str:
             tag = tok[1]
             if tag == "br":
                 out.append("\n")
+            elif tag == "img":
+                alt = html.unescape(re.search(r'alt="([^"]*)"', tok[3]).group(1)) if re.search(r'alt="([^"]*)"', tok[3]) else ""
+                out.append(f"[{alt}]" if alt else "")
             elif tag in _BLOCK:
                 newline(2 if tag in ("p", "h3", "h4") else 1)
                 if tag == "li":
@@ -183,13 +247,14 @@ def _plain_from_clean(cleaned: str) -> str:
     return "".join(out)
 
 
-def to_plain(source) -> str:
-    """The label's text without markup: line breaks kept, list items as «• …», tags and entities gone."""
-    text = _norm(source)
+def to_plain(source, images=None) -> str:
+    """The label's text without markup: line breaks kept, list items as «• …», tags and entities gone; an image is its description
+    between brackets."""
+    text = expand_images(_norm(source), images)
     if not text.strip():
         return ""
     if looks_like_html(text):
-        text = _plain_from_clean(clean_html(text))
+        text = _plain_from_clean(_clean_text(text))
     text = re.sub(r"[ \t]+\n", "\n", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
@@ -200,17 +265,17 @@ def first_line(source, limit: int = 60) -> str:
     return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
 
 
-def needs_html(source) -> bool:
+def needs_html(source, images=None) -> bool:
     """Whether the page needs the ``html`` field for this text (markup or more than one line); else ``text`` alone does."""
-    text = _norm(source).strip()
+    text = expand_images(_norm(source), images).strip()
     return looks_like_html(text) or "\n" in text
 
 
-def export_fields(source) -> dict:
-    """``{"text": plain}`` plus ``"html": cleaned`` when the text has markup or several lines."""
-    out = {"text": to_plain(source)}
-    if needs_html(source):
-        cleaned = clean_html(source)
+def export_fields(source, images=None) -> dict:
+    """``{"text": plain}`` plus ``"html": cleaned`` when the text has markup, an image or several lines."""
+    out = {"text": to_plain(source, images)}
+    if needs_html(source, images):
+        cleaned = clean_html(source, images)
         if cleaned:
             out["html"] = cleaned
     return out

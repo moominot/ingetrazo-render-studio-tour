@@ -51,6 +51,10 @@ class LabelsCard(QObject):
         box.addWidget(self.list)
         self.form = LabelForm()
         self.form.changed.connect(self._edited)
+        self.form.failed.connect(lambda m: panel.say(m, warn=True))
+        self.form.media_source = lambda: L.media(self.scene)
+        self.popover.form.media_source = self.form.media_source
+        self.popover.form.failed.connect(lambda m: panel.say(m, warn=True))
         self.text, self.icon_box = self.form.text, self.form.icon_box
         box.addWidget(self.form)
         self.info = _caption("")
@@ -121,7 +125,7 @@ class LabelsCard(QObject):
     def _load_editors(self) -> None:
         a = L.get(self.scene, self.current_id()) if self.current_id() else None
         self.form.set_editable(a is not None)
-        self.form.set_values(a["text"] if a else "", a["icon"] if a else "info")
+        self.form.set_values(a["text"] if a else "", a["icon"] if a else "info", a.get("images") if a else ())
         self._load_info()
 
     def _load_info(self) -> None:
@@ -188,17 +192,19 @@ class LabelsCard(QObject):
             self.enable()
             self.panel.app.viewport.update()
 
-    def _edited(self, text, icon) -> None:
-        """The form says the text or the icon changed: one undo step."""
+    def _edited(self, text, icon, images=None) -> None:
+        """The form says the text, the icon or the pictures changed: one undo step."""
         if self._loading or not self.current_id():
             return
-        self._store(self.current_id(), text, icon)
+        self._store(self.current_id(), text, icon, images)
 
-    def _store(self, lid, text=None, icon=None) -> bool:
+    def _store(self, lid, text=None, icon=None, images=None) -> bool:
         v0 = getattr(self.scene, "version", 0)
-        if not L.set_label(self.panel.history, self.scene, lid, text=text, icon=icon):
+        if not L.set_label(self.panel.history, self.scene, lid, text=text, icon=icon, images=images):
             return False
         self.index.adopt(self.scene, v0)       # the model is the same: its triangles stay
+        if self.popover.isVisible() and self.popover.label_id == lid and images is not None:
+            self.popover.form.adopt_images((L.get(self.scene, lid) or {}).get("images"))
         self.panel._done()
         return True
 
@@ -207,8 +213,8 @@ class LabelsCard(QObject):
         if self.popover.isVisible():
             self.popover.form._commit_text()
 
-    def _popover_edit(self, lid, text, icon) -> None:
-        self._store(lid, text, icon)
+    def _popover_edit(self, lid, text, icon, images=None) -> None:
+        self._store(lid, text, icon, images)
 
     def _popover_closed(self) -> None:
         vp = self.panel.app.viewport

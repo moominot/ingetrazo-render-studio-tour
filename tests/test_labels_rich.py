@@ -304,3 +304,193 @@ def test_the_package_does_not_need_modules_the_program_leaves_out():
     for f in Path(R.__file__).parent.glob("*.py"):
         code = re.sub(r'""".*?"""|#.*', "", f.read_text(encoding="utf-8"), flags=re.S)
         assert "html.parser" not in code and "HTMLParser" not in code, f.name
+
+
+# ---- pictures --------------------------------------------------------------------------------------
+
+def _jpeg(w=64, h=48, noisy=False):
+    import base64
+    import random
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+    from PySide6.QtGui import QColor, QImage
+    img = QImage(w, h, QImage.Format_RGB32)
+    img.fill(QColor(200, 120, 60))
+    if noisy:
+        rnd = random.Random(1)
+        for y in range(h):
+            for x in range(w):
+                img.setPixel(x, y, rnd.getrandbits(24) | 0xFF000000)
+    data = QByteArray()
+    buf = QBuffer(data)
+    buf.open(QIODevice.WriteOnly)
+    img.save(buf, "JPEG", 80)
+    return "data:image/jpeg;base64," + base64.b64encode(bytes(data)).decode()
+
+
+GOOD = None
+
+
+def good():
+    global GOOD
+    GOOD = GOOD or _jpeg()
+    return GOOD
+
+
+def test_a_real_data_picture_passes_and_is_rebuilt_from_scratch():
+    out = R.clean_html(f'<img src="{good()}" alt="A &quot;wall&quot;" width="64" height="48" onerror="x" style="y">')
+    assert out == f'<img src="{good()}" alt="A &quot;wall&quot;" width="64" height="48">'
+    assert R.clean_html(f'<img src="{good()}" width="64">') == f'<img src="{good()}" alt="">'      # both sizes or none
+    assert "<img src=" in R.clean_html(f"<IMG SRC='{good()}' />x") and R.clean_html(f"<IMG SRC='{good()}' />x").endswith("x")
+
+
+@pytest.mark.parametrize("src", [
+    "http://example.org/a.jpg", "https://example.org/a.png", "//example.org/a.jpg", "a.jpg", "C:\\x\\a.jpg", "file:///a.jpg",
+    "javascript:alert(1)", "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=", "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+    "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==", "data:image/jpeg;base64,AAAA", "data:image/jpeg;base64,!!!!",
+    "data:image/jpeg,%FF%D8%FF", "data:image/png;base64," + "A" * 100, "data:image/jpeg;charset=utf-8;base64,/9j/4AAQ",
+    "DATA:image/jpeg;base64,/9j/4AAQ", " javascript:x", "",
+])
+def test_any_other_picture_source_is_dropped(src):
+    out = R.clean_html(f'ok <img src="{src}" alt="x"> <img src="{src}"/> end')
+    assert "<img" not in out and out.startswith("ok") and out.endswith("end"), out
+
+
+def test_a_huge_picture_is_dropped_and_the_alt_is_safe():
+    import base64
+    big = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff" + b"0" * (R.MAX_IMAGE_BYTES + 10)).decode()
+    assert R.safe_image_src(big) is None
+    assert R.clean_html("[img 1]", [{"id": 1, "src": big, "alt": "", "w": 1, "h": 1}]) == ""
+    out = R.clean_html(f'<img src="{good()}" alt=\'"><script>alert(1)</script>\'>')
+    assert "<script" not in out and "&quot;&gt;&lt;script&gt;" in out
+    assert len(R.clean_html(f'<img src="{good()}" alt="{"x" * 1000}">')) < len(good()) + 400      # alt cut at 300
+    # the picture is not shown as text by the plain version
+    assert R.to_plain(f'a <img src="{good()}" alt="wall"> b') == "a [wall] b"
+    assert R.export_fields(f'<img src="{good()}">')["text"] == ""
+
+
+def test_markers_are_expanded_for_the_page_only():
+    imgs = [{"id": 1, "src": good(), "alt": "Wall", "w": 64, "h": 48}]
+    f = R.export_fields("See\n[img 1]\n[img 2]", imgs)
+    assert f["text"] == "See\n[Wall]\n[img 2]" and f["html"].count("<img ") == 1 and "[img 2]" in f["html"]
+    assert R.clean_html("[img 1]") == "[img 1]"                                   # no picture given: just the text
+    assert len(R.clean_html("x" * 10_000 + "[img 1]", imgs)) < 5000               # the source is cut, the picture is not
+
+
+def test_the_cleaner_is_idempotent_with_pictures():
+    imgs = [{"id": 1, "src": good(), "alt": "A <b>", "w": 64, "h": 48}]
+    once = R.clean_html("<p>hi</p>[img 1]<ul><li>x</li></ul>", imgs)
+    assert R.clean_html(once) == once
+
+
+def test_encode_scales_and_stays_light(qapp):
+    from PySide6.QtGui import QColor, QImage
+    from visita_virtual import label_editor as E
+    import base64
+    big = QImage(1600, 1000, QImage.Format_RGB32)
+    big.fill(QColor(10, 100, 200))
+    uri, w, h = E.encode_image(big)
+    assert (w, h) == (480, 300) and uri.startswith("data:image/jpeg;base64,") and R.safe_image_src(uri)
+    small = QImage(100, 50, QImage.Format_ARGB32)
+    small.fill(QColor(0, 0, 0, 0))
+    uri2, w2, h2 = E.encode_image(small)
+    assert (w2, h2) == (100, 50)                                                   # never enlarged; transparent put on white
+    img = QImage.fromData(base64.b64decode(uri2.split(",")[1]))
+    assert img.pixelColor(5, 5).red() > 240
+    import random
+    noisy = QImage(900, 900, QImage.Format_RGB32)
+    rnd = random.Random(2)
+    for y in range(0, 900):
+        for x in range(0, 900):
+            noisy.setPixel(x, y, rnd.getrandbits(24) | 0xFF000000)
+    uri3, w3, h3 = E.encode_image(noisy, max_bytes=60_000)
+    assert len(base64.b64decode(uri3.split(",")[1])) <= 60_000 and w3 <= 480
+    assert E.encode_image(QImage()) is None
+
+
+def _photo(qapp):
+    from PySide6.QtGui import QColor, QImage
+    img = QImage(900, 600, QImage.Format_RGB32)
+    img.fill(QColor(180, 90, 40))
+    return img
+
+
+def test_adding_a_picture_in_the_popover_is_one_undo_step_and_keeps_the_text_light(made, qapp):
+    panel, app = made
+    lc = panel.labels
+    click(panel, app)
+    form = lc.popover.form
+    form.text.setPlainText("Wall")
+    lc.popover.form._commit_text()
+    n = len(app.history.undo_stack)
+    assert form.add_image(_photo(qapp), "Lime wall")
+    assert len(app.history.undo_stack) == n + 1
+    a = L.get(app.scene, "e1")
+    assert a["text"] == "[img 1]Wall" and len(a["text"]) < 40                      # a marker, not base64
+    (im,) = a["images"]
+    assert im["alt"] == "Lime wall" and (im["w"], im["h"]) == (480, 320) and im["ref"] in L.media(app.scene)
+    assert "base64" not in form.text.toPlainText() and not form.preview.isHidden()
+    assert "base64" not in str(P.visit_data(app.scene).get("labels"))                 # the visit's data only names the picture
+    app.history.undo()
+    assert "images" not in L.get(app.scene, "e1") and L.get(app.scene, "e1")["text"] == "Wall"
+    app.history.redo()
+    assert L.get(app.scene, "e1")["images"][0]["ref"] == im["ref"]                   # the picture is still in the document
+    form.text.setPlainText("Wall")                                                    # the marker deleted by hand
+    form._commit_text()
+    assert "images" not in L.get(app.scene, "e1")
+
+
+def test_the_card_edits_the_description_and_removes_the_picture(made, qapp):
+    panel, app = made
+    lc = panel.labels
+    click(panel, app)
+    lc.popover.finish()
+    lc.form.add_image(_photo(qapp))
+    assert len(lc.form._rows) == 1 and L.get(app.scene, "e1")["images"][0]["alt"] == ""
+    n = len(app.history.undo_stack)
+    lc.form._alt_changed(1, "Detail")
+    assert L.get(app.scene, "e1")["images"][0]["alt"] == "Detail" and len(app.history.undo_stack) == n + 1
+    lc.form._remove_image(1)
+    assert "images" not in L.get(app.scene, "e1") and L.get(app.scene, "e1")["text"] == ""
+    assert lc.form._rows == []
+
+
+def test_pasting_a_picture_from_the_clipboard(made, qapp):
+    from PySide6.QtCore import QMimeData
+    panel, app = made
+    lc = panel.labels
+    click(panel, app)
+    mime = QMimeData()
+    mime.setImageData(_photo(qapp))
+    assert lc.popover.form.text.canInsertFromMimeData(mime)
+    lc.popover.form.text.insertFromMimeData(mime)
+    assert L.get(app.scene, "e1")["images"] and "[img 1]" in L.get(app.scene, "e1")["text"]
+    mime2 = QMimeData()
+    mime2.setText("plain paste")
+    lc.popover.form.text.insertFromMimeData(mime2)
+    assert "plain paste" in lc.popover.form.text.toPlainText()
+
+
+def test_picture_goes_to_the_manifest_and_is_clean_and_heavy_labels_warn(made, qapp, tmp_path, monkeypatch):
+    panel, app = made
+    lc = panel.labels
+    for x in (2, 6):
+        P.add_point(app.history, app.scene, app.viewport.camera, (x, 3, 0), None, alt=1.6)
+    L.add_label(app.history, app.scene, (4.0, 0.0, 1.5), (0, 1, 0), "x", "info")
+    lc.start_tool()
+    lc.popover.open_for("e1", "Wall", "info", None)
+    lc.popover.form.add_image(_photo(qapp), "A <wall>")
+    lc.popover.finish()
+    deps, calls = make_deps()
+    res = flow.generate(app, P.to_visit(app.scene), flow.Options(out_dir=tmp_path), deps=deps)
+    manifest = next(c for c in calls.log if c[0] == "html")[1]
+    tags = [t for p in manifest["points"] for t in p["tags"]]
+    assert len(tags) == 2
+    for t in tags:
+        assert t["html"].count("<img ") == 1 and 'alt="A &lt;wall&gt;"' in t["html"] and t["text"] == "[A <wall>]Wall"
+        assert R._clean_text(t["html"]) == t["html"]                                # what the viewer gets is already clean
+        assert 'width="480" height="320"' in t["html"]
+    assert [i for i in validate_manifest(manifest) if i["code"].startswith("tag")] == []
+    assert not any("MB" in w[0] for w in res.warnings)
+    monkeypatch.setattr(L, "WEIGHT_WARN", 1000)
+    res = flow.generate(app, P.to_visit(app.scene), flow.Options(out_dir=tmp_path), deps=deps)
+    assert any("weigh" in w[0] for w in res.warnings)

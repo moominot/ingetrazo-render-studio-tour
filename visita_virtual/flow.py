@@ -210,9 +210,15 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
     if anchors:
         say(STAGES[0][1] + 0.1 * (STAGES[1][1] - STAGES[0][1]), "Placing the labels…")
         from . import labels as L
-        projected, seen = deps.project_labels(visit.points, anchors, getattr(app, "scene", None))
+        scene = getattr(app, "scene", None)
+        anchors = L.with_media(scene, anchors) if scene is not None else anchors      # their pictures, for the page
+        projected, seen = deps.project_labels(visit.points, anchors, scene)
         tags = L.merge_manual(projected, tags)
         result.warnings += L.warnings_for(anchors, seen)
+        weight = L.tags_weight(projected)
+        if weight > L.WEIGHT_WARN:
+            result.warnings.append(("The labels weigh {mb} MB in the page (a picture is repeated in every panorama that sees its label). "
+                                    "Use fewer or smaller pictures.", {"mb": f"{weight / 1e6:.1f}"}))
         check()
 
     # maps (every map scene, with the points it shows): 0.70 .. 0.95

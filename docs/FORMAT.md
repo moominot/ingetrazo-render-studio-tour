@@ -54,7 +54,7 @@ El manifest és un JSON que descriu la visita. `visita_virtual.export.build.buil
 
 ### HTML de les etiquetes (`tags[].html`)
 
-Subconjunt segur: `b`, `strong`, `i`, `em`, `u`, `br`, `p`, `ul`, `ol`, `li`, `h3`, `h4`, `a` i `img`. **Cap atribut** excepte `href` a `a` (només amb esquema `http:`, `https:` o `mailto:`) i, a `img`, `src`, `alt`, `width` i `height` (vegeu «Imatges»). Res d'estils, classes, imatges, `script`, `style`, `iframe`, `svg`, esdeveniments (`onclick`, `onerror`…) ni `javascript:`/`data:`. Exemple:
+Subconjunt segur: `b`, `strong`, `i`, `em`, `u`, `br`, `p`, `ul`, `ol`, `li`, `h3`, `h4`, `a` i `img`. **Cap atribut** excepte `href` a `a` (només amb esquema `http:`, `https:` o `mailto:`) i, a `img`, `src`, `alt`, `width` i `height` (vegeu «Imatges»). Res d'estils, classes, `script`, `style`, `iframe`, `svg`, esdeveniments (`onclick`, `onerror`…) ni `javascript:`; `data:` només com a `src` d'una imatge (vegeu «Imatges»). Exemple:
 
 ```json
 {"yaw": 30, "pitch": 5, "icon": "material",

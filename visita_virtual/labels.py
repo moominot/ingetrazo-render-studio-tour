@@ -18,6 +18,10 @@ import math
 
 from . import points as P, rich_text as R
 
+#: Where the pictures of the labels are kept in the document: ``{sha1: "data:image/jpeg;base64,…"}``. A label only names them
+#: (``images: [{id, ref, alt, w, h}]``, and ``[img id]`` in its text), so the visit's data stays small to copy at every undo step;
+#: the store only grows (an undo finds the picture it needs).
+MEDIA_KEY = "ingetrazo_visita_media"
 ICONS = ("info", "material", "door", "window", "light", "plant", "stairs", "star")
 DEFAULT_ICON = "info"
 #: A label farther than this (metres) from an eye is left out of that panorama (it would be a speck).
@@ -44,8 +48,56 @@ def _clean(raw) -> dict | None:
     except (TypeError, ValueError):
         normal = None
     icon = str(raw.get("icon") or DEFAULT_ICON)
-    return {"id": str(raw["id"]), "pos": pos, "normal": normal, "text": R._norm(raw.get("text")),
-            "icon": icon if icon in ICONS else DEFAULT_ICON}
+    out = {"id": str(raw["id"]), "pos": pos, "normal": normal, "text": R._norm(raw.get("text")),
+           "icon": icon if icon in ICONS else DEFAULT_ICON}
+    images = _clean_images(raw.get("images"))
+    if images:
+        out["images"] = images                                 # (only a label that has pictures carries the key)
+    return out
+
+
+def _clean_images(raw) -> list:
+    out, seen = [], set()
+    for i in raw if isinstance(raw, list) else []:
+        try:
+            n = int(i["id"])
+            ref = str(i["ref"])
+            if n in seen or not ref:
+                continue
+            seen.add(n)
+            out.append({"id": n, "ref": ref, "alt": str(i.get("alt") or "")[:R.MAX_ALT],
+                        "w": max(0, int(i.get("w") or 0)), "h": max(0, int(i.get("h") or 0))})
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
+
+
+def media(scene) -> dict:
+    """The pictures stored in the document (``{ref: data URI}``). Not a copy: do not change it."""
+    store = (getattr(scene, "plugin_data", None) or {}).get(MEDIA_KEY)
+    return store if isinstance(store, dict) else {}
+
+
+def add_media(scene, data_uri: str) -> str:
+    """Keep a picture in the document and return the name (``ref``) a label uses for it."""
+    import hashlib
+    ref = hashlib.sha1(data_uri.encode("ascii", "replace")).hexdigest()[:20]
+    if not isinstance(scene.plugin_data.get(MEDIA_KEY), dict):
+        scene.plugin_data[MEDIA_KEY] = {}
+    scene.plugin_data[MEDIA_KEY].setdefault(ref, data_uri)
+    return ref
+
+
+def resolved_images(scene, label: dict) -> list:
+    """The pictures of a label ready for :func:`rich_text.expand_images` (``[{id, src, alt, w, h}]``; one whose picture is lost is left out)."""
+    store = media(scene)
+    return [{"id": i["id"], "src": store[i["ref"]], "alt": i["alt"], "w": i["w"], "h": i["h"]}
+            for i in label.get("images") or [] if i["ref"] in store]
+
+
+def with_media(scene, anchors: list) -> list:
+    """The anchors with their pictures resolved (``media``), for the export."""
+    return [dict(a, media=resolved_images(scene, a)) for a in anchors]
 
 
 def labels(scene) -> list:
@@ -124,13 +176,24 @@ def add_label(history, scene, pos, normal=None, text: str = "", icon: str = DEFA
     return made.get("id") if P.run(history, mutate) else None
 
 
-def set_label(history, scene, label_id: str, text=None, icon=None) -> bool:
+def set_label(history, scene, label_id: str, text=None, icon=None, images=None) -> bool:
+    """``images``: the label's pictures as ``[{id, alt, w, h, ref}]``; an entry with ``data`` (a data URI) instead of ``ref`` is new and
+    its picture is stored in the document. All of text, icon and pictures change in ONE undo step."""
     cur = get(scene, label_id)
     if cur is None:
         return False
     icon = icon if icon in ICONS else None
     text = None if text is None else R._norm(text)
-    if (text is None or text == cur["text"]) and (icon is None or icon == cur["icon"]):
+    if images is not None:
+        fixed = []
+        for i in images:
+            i = dict(i)
+            if i.get("data"):
+                i["ref"] = add_media(scene, i.pop("data"))
+            fixed.append(i)
+        images = _clean_images(fixed)
+    if ((text is None or text == cur["text"]) and (icon is None or icon == cur["icon"])
+            and (images is None or images == (cur.get("images") or []))):
         return True                                            # nothing changes: no undo step
 
     def mutate(sc):
@@ -141,6 +204,10 @@ def set_label(history, scene, label_id: str, text=None, icon=None) -> bool:
                     it["text"] = R._norm(text)
                 if icon is not None:
                     it["icon"] = icon
+                if images is not None:
+                    it["images"] = images
+                    if not images:
+                        it.pop("images")
         _put(sc, items)
     return P.run(history, mutate)
 
@@ -170,9 +237,18 @@ def project(points, anchors: list, geometry=None, max_dist: float = MAX_DIST, mi
                 continue
             a = anchors[t["anchor"]]
             seen[a["id"]].append(p.id)
-            out.append({"yaw": t["yaw"], "pitch": t["pitch"], **R.export_fields(a["text"]), "icon": a["icon"]})
+            out.append({"yaw": t["yaw"], "pitch": t["pitch"], **R.export_fields(a["text"], a.get("media")), "icon": a["icon"]})
         tags[p.id] = out
     return tags, seen
+
+
+#: The labels' ``html`` in the page, all panoramas together, above this many bytes is worth a warning.
+WEIGHT_WARN = 2_000_000
+
+
+def tags_weight(projected: dict) -> int:
+    """Bytes the projected tags take in the page (their ``html`` and ``text``, once per panorama that shows them)."""
+    return sum(len(t.get("html", "")) + len(t.get("text", "")) for items in (projected or {}).values() for t in items)
 
 
 def merge_manual(projected: dict, manual: dict | None) -> dict:

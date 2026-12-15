@@ -367,7 +367,7 @@ def make_map(history, scene, camera, eye_z=None, alt=DEFAULT_EYE, style=None, na
         if lo is not None:
             cam.fit_box(lo, hi)
         zs = [eye_of(v)[2] for v in point_views(sc)]
-        z = eye_z if eye_z is not None else (min(zs) if zs else ((lo.z() if lo is not None else 0.0) + alt))
+        z = eye_z if eye_z is not None else (sorted(zs)[len(zs) // 2] if zs else ((lo.z() if lo is not None else 0.0) + alt))
         try:
             from core.section import SectionPlane
             plane = SectionPlane(QVector3D(0, 0, z), QVector3D(0, 0, 1), name="Visita virtual")

@@ -74,9 +74,11 @@ def test_flow_draws_one_map_per_floor(app, tmp_path):
     html = next(c for c in calls.log if c[0] == "html")
     manifest_, assets = html[1], html[2]
     assert [f["id"] for f in manifest_["floors"]] == [a, b] and "map" not in manifest_
+    assert [m["floor"] for m in manifest_["maps"]] == [a, b]
     assert [p.get("floor") for p in manifest_["points"]] == [a, a, b]
-    assert "__map:" + a in assets and "__map:" + b in assets and "__map" not in assets
-    assert all("map" in p for p in manifest_["points"])
+    assert "__map:m1" in assets and "__map:m2" in assets and "__map" not in assets
+    assert all(len(p["pos"]) == 1 for p in manifest_["points"])             # each point is on the map of its floor
+    assert [sorted(p["pos"]) for p in manifest_["points"]] == [["m1"], ["m1"], ["m2"]]
 
 
 def test_a_floor_whose_map_fails_goes_without_a_tab(app, tmp_path):
@@ -86,7 +88,8 @@ def test_a_floor_whose_map_fails_goes_without_a_tab(app, tmp_path):
     deps, calls = make_deps(fail_map=True)
     res = flow.generate(app, P.to_visit(app.scene), flow.Options(out_dir=tmp_path), deps=deps)
     m = next(c for c in calls.log if c[0] == "html")[1]
-    assert "floors" not in m and "floor" not in m["points"][0] and res.warnings
+    assert m["maps"] == [] and "pos" not in m["points"][0] and "__map:m1" not in next(c for c in calls.log if c[0] == "html")[2]
+    assert res.warnings and "Map" in res.warnings[0][1]["name"]
 
 
 def test_a_visit_without_floors_is_as_before(app, tmp_path):

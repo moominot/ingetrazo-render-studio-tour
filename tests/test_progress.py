@@ -27,7 +27,7 @@ def test_dialog_says_the_step_and_what_runs(qapp):
     d = GenerateDialog(None)
     d.update_to(0.30, "Panorama 2 of 6: Hall")
     text = d.labelText()
-    assert "Step 1 of 4: Panoramas" in text and "Panorama 2 of 6: Hall" in text and "background" in text
+    assert "Step 1 of 4: Panoramas" in text and "Panorama 2 of 6: Hall" in text and "hide this window" in text
     assert d.value() == 300
     d.update_to(0.60, "Working out the links…")
     assert "Step 2 of 4: Links" in d.labelText()
@@ -37,8 +37,38 @@ def test_dialog_says_the_step_and_what_runs(qapp):
 def test_cancel_keeps_the_dialog_until_the_flow_stops(qapp):
     asked = []
     d = GenerateDialog(None, on_cancel=lambda: asked.append(1))
-    d.findChild(QPushButton).click()              # the Cancel button
-    assert asked == [1] and d.isVisible() and "Cancelling" in d.labelText()
+    d.cancel_button.click()
+    assert asked == [1] and d.isVisible() and "Cancelling" in d.labelText() and not d.cancel_button.isEnabled()
+    d.finish()
+
+
+def test_the_x_and_escape_hide_it_and_do_not_cancel(qapp):
+    asked, hidden = [], []
+    d = GenerateDialog(None, on_cancel=lambda: asked.append(1), on_hidden=lambda: hidden.append(1))
+    d.close()                                                      # the X
+    assert not d.isVisible() and hidden == [1] and asked == []
+    d.show()
+    d.reject()                                                     # Esc
+    assert not d.isVisible() and hidden == [1, 1] and asked == []
+    d.show()
+    d.hide_button.click()
+    assert not d.isVisible() and asked == []
+    d.finish()
+
+
+def test_cancel_asks_only_after_a_minute(qapp):
+    asked, said = [], []
+    d = GenerateDialog(None, on_cancel=lambda: asked.append(1), confirm=lambda t: (said.append(t), False)[1])
+    d.cancel_button.click()                                       # fresh: no question
+    assert asked == [1] and said == []
+    d.finish()
+    d = GenerateDialog(None, on_cancel=lambda: asked.append(2), confirm=lambda t: (said.append(t), False)[1])
+    d._t0 -= 61
+    d.cancel_button.click()                                       # a minute in: it asks, and «no» keeps going
+    assert asked == [1] and len(said) == 1 and d.cancel_button.isEnabled() and "Cancelling" not in d.labelText()
+    d._confirm = lambda t: True
+    d.cancel_button.click()
+    assert asked == [1, 2]
     d.finish()
 
 

@@ -30,7 +30,8 @@ El manifest és un JSON que descriu la visita. `visita_virtual.export.build.buil
 | `start` | id de punt | no | Punt inicial (def. el primer). Un `#id` a l'adreça de l'HTML també l'obre (enllaç directe). |
 | `start_yaw` | graus | no | Orientació inicial del primer punt. |
 | `map` | `{"image": true, "north": graus}` | no | Si és present, cal l'asset `"__map"`. `north` (opcional): mostra una brúixola «N» girada aquests graus (horari, 0 = amunt a la imatge). `true` també s'accepta. |
-| `floors` | llista | no | Plantes: `[{"id", "name", "north"?}]`. Cada planta necessita l'asset `"__map:<id>"` (la seva isomètrica). El visor mostra pestanyes de planta sobre el mapa i canvia sol de planta en anar a un punt d'una altra. Sense `floors` va el `map` únic de sempre. |
+| `floors` | llista | no | Plantes: `[{"id", "name", "color"?, "north"?}]`. `color` (`#rrggbb`) tenyeix els punts del mapa, les pestanyes i la llista. Sense `maps` (primera versió), cada planta necessita l'asset `"__map:<id>"` (la seva isomètrica) i el visor fa una pestanya per planta; amb `maps` no cal. Sense `floors` va el `map` únic de sempre. |
+| `maps` | llista | no | Mapes: `[{"id", "name"?, "floor"?, "north"?}]`. Un mapa és una imatge qualsevol (isomètrica, secció, translúcida…) que pot mostrar punts de **qualsevol** planta; `floor` és la seva planta (la que el visor prefereix en anar a un punt d'ella). Cada mapa necessita l'asset `"__map:<id>"`. Una planta pot tenir-ne més d'un. Pestanyes del visor = mapes. Amb `maps` present (fins i tot buida) s'ignora el `map` únic i els `__map:<idPlanta>` antics. |
 | `points` | llista | **sí**, no buida | Ordre = ordre de la llista de punts. |
 
 ### Punt (`points[i]`)
@@ -41,7 +42,8 @@ El manifest és un JSON que descriu la visita. `visita_virtual.export.build.buil
 | `name` | text | no (def. `id`) | Nom visible (barra, mapa, fletxes). |
 | `text` | text | no | Text de la vista (panell lateral). |
 | `floor` | id de planta | no | La planta del punt (ha d'existir a `floors`). El `map` del punt és sobre la imatge del mapa d'aquesta planta. |
-| `map` | `[x, y]` | no | Posició sobre la imatge del mapa, **normalitzada 0..1** (0,0 = cantonada superior esquerra). Sense `map` el punt no surt al mapa però sí a la llista. |
+| `map` | `[x, y]` | no | Primera versió: posició sobre el mapa de la seva planta (o l'únic `map`), **normalitzada 0..1** (0,0 = cantonada superior esquerra). Sense `map` ni `pos` el punt no surt al mapa però sí a la llista. |
+| `pos` | `{id de mapa: [x, y]}` | no | Amb `maps`: la posició del punt **a cada mapa on surt** (0..1). Un mapa que no hi és nomenat no mostra el punt. |
 | `links` | llista | no | Fletxes cap a altres punts. |
 | `tags` | llista | no | Etiquetes sobre el pano. |
 
@@ -68,7 +70,7 @@ El manifest és un JSON que descriu la visita. `visita_virtual.export.build.buil
 
 ## 4. Validació
 
-`build_html` llança `ManifestError` (subclasse de `ValueError`) **amb tots els problemes alhora**, sense escriure res. `error.issues` és una llista de `{"code","point","field","message"}` (el `code` és estable i es pot traduir; el missatge és en anglès). `validate_manifest(manifest, assets=None)` torna només la llista. Codis: `manifest_not_object`, `title_missing`, `lang_unknown`, `points_missing`, `point_not_object`, `point_id_missing`, `point_duplicate`, `start_unknown`, `map_invalid`, `floors_invalid`, `floor_duplicate`, `floor_unknown`, `map_pos_invalid`, `map_pos_range`, `link_not_object`, `link_unknown`, `link_self`, `not_number`, `not_text`, `pitch_range`, `tag_not_object`, `tag_angles`, `tag_icon`, `image_missing`, `image_file`, `image_format`, `map_image_missing`, `map_image_file`.
+`build_html` llança `ManifestError` (subclasse de `ValueError`) **amb tots els problemes alhora**, sense escriure res. `error.issues` és una llista de `{"code","point","field","message"}` (el `code` és estable i es pot traduir; el missatge és en anglès). `validate_manifest(manifest, assets=None)` torna només la llista. Codis: `manifest_not_object`, `title_missing`, `lang_unknown`, `points_missing`, `point_not_object`, `point_id_missing`, `point_duplicate`, `start_unknown`, `map_invalid`, `floors_invalid`, `floor_duplicate`, `floor_unknown`, `maps_invalid`, `map_duplicate`, `map_floor_unknown`, `pos_invalid`, `map_unknown`, `map_pos_invalid`, `map_pos_range`, `link_not_object`, `link_unknown`, `link_self`, `not_number`, `not_text`, `pitch_range`, `tag_not_object`, `tag_angles`, `tag_icon`, `image_missing`, `image_file`, `image_format`, `map_image_missing`, `map_image_file`.
 
 ## 5. Temes i CSS propi
 
@@ -100,7 +102,7 @@ Els ids principals que es poden retocar amb CSS: `#side`, `#bar`, `#map`, `.dot`
 
 ## 6. Visor
 
-Navegació: arrossegar (ratolí/dit, amb una mica d'inèrcia), roda o pessic (zoom), fletxes del teclat, `+`/`−`, `F` (pantalla completa), `M` (panell). Fletxes d'enllaç al terra amb el nom → clic = gir, fos i arribada mirant endavant. Mapa clicable amb el punt actual ressaltat. Botons: panell, giroscopi i Cardboard (només en dispositius tàctils), VR (només si el navegador detecta unes ulleres), pantalla completa. Sense WebGL es mostra la imatge plana i la llista de punts.
+Navegació: arrossegar (ratolí/dit, amb una mica d'inèrcia), roda o pessic (zoom), fletxes del teclat, `+`/`−`, `F` (pantalla completa), `M` (panell). Fletxes d'enllaç al terra amb el nom → clic = gir, fos i arribada mirant endavant. Mapa clicable amb el punt actual ressaltat i amb el color de la seva planta. En anar a un punt, el visor mostra el mapa de **la seva planta** (si el mapa actual no és d'ella); un clic en un punt del mapa no el canvia, i clicar una pestanya o el nom d'una planta a la llista mostra el seu mapa. La llista de punts va planta per planta. Botons: panell, giroscopi i Cardboard (només en dispositius tàctils), VR (només si el navegador detecta unes ulleres), pantalla completa. Sense WebGL es mostra la imatge plana i la llista de punts.
 
 Giroscopi, Cardboard i WebXR demanen **HTTPS** (o `localhost`) al mòbil: des d'un fitxer local poden no funcionar, sobretot a iOS. Cardboard: pantalla partida amb distorsió de lent, cercle a terra a cada enllaç; mirar-lo 1,4 s o tocar la pantalla hi viatja. El mateix a WebXR.
 
@@ -110,3 +112,7 @@ Giroscopi, Cardboard i WebXR demanen **HTTPS** (o `localhost`) al mòbil: des d'
 python docs/exemples/genera_exemple.py <carpeta>     # panos sintètics (numpy + Pillow, només per a l'exemple)
 python docs/exemples/construeix.py <carpeta> docs/exemples
 ```
+
+## 8. Compatibilitat
+
+Tot el que descrivia la primera versió (`map`, `floors` amb `__map:<id>`, `points[].map`, `points[].floor`, `__map`) segueix sent vàlid i el visor el dibuixa igual. El generador de l'extensió escriu `map`/`__map` només quan no hi ha plantes i hi ha un sol mapa; en qualsevol altre cas escriu `maps` + `points[].pos` + `__map:<id>`. Vegeu `docs/PLANTES.md`.

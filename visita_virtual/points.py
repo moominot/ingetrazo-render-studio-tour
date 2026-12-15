@@ -17,7 +17,7 @@ import math
 
 from core.history import Command
 
-from .model import EXTRAS_KEY, FOLDER, Floor, Point, Visit
+from .model import EXTRAS_KEY, FOLDER, Floor, MapDef, Point, Visit
 from .texts import tr
 
 KEY = EXTRAS_KEY
@@ -55,12 +55,13 @@ def eye_of(view) -> tuple:
 
 
 def point_views(scene) -> list:
-    """The scenes that are points, in the visit's order (the order of the
-    scene list for any the order does not name)."""
+    """The scenes that are points, in the visit's order: floor by floor (a point without floor last), and inside each floor
+    the order of the visit (the order of the scene list for any the order does not name)."""
     views = [v for v in scene.saved_views if is_point(v)]
     order = [i for i in visit_data(scene).get("order", []) if isinstance(i, str)]
     rank = {pid: n for n, pid in enumerate(order)}
-    return sorted(views, key=lambda v: rank.get(data_of(v).get("id"), len(rank)))
+    fl = {f["id"]: n for n, f in enumerate(visit_data(scene).get("floors", [])) if isinstance(f, dict) and f.get("id")}
+    return sorted(views, key=lambda v: (fl.get(floor_of(v), len(fl)), rank.get(data_of(v).get("id"), len(rank))))
 
 
 def floor_of(view) -> str:
@@ -69,19 +70,59 @@ def floor_of(view) -> str:
 
 
 def map_view(scene, floor: str = ""):
-    """The map scene of a floor (``""``: the one of a visit without floors)."""
+    """The first map scene of a floor (``""``: the one of a visit without floors)."""
     return next((v for v in scene.saved_views if is_map(v) and floor_of(v) == floor), None)
+
+
+def map_views(scene) -> list:
+    """Every map scene, floor by floor (the maps of no floor last), in the order of the scene list inside a floor."""
+    fl = {f["id"]: n for n, f in enumerate(visit_data(scene).get("floors", [])) if isinstance(f, dict) and f.get("id")}
+    return sorted((v for v in scene.saved_views if is_map(v)), key=lambda v: fl.get(floor_of(v), len(fl)))
+
+
+def map_id(view) -> str:
+    """The id of a map (stable when it is renamed). Maps of the first version have none: their floor's id, or ``main``."""
+    d = data_of(view)
+    return str(d.get("mid") or d.get("planta") or "main")
+
+
+#: The colours of the floors, in order (they read on a light and on a dark panel).
+FLOOR_COLORS = ("#3b82c4", "#d9731f", "#2e8b57", "#8e5bb5", "#c4453b", "#2a9d9d", "#b59b2e", "#d0679a")
 
 
 def floors(scene) -> list:
     """The floors of the visit, in order."""
     out = []
-    for f in visit_data(scene).get("floors", []):
-        if isinstance(f, dict) and f.get("id"):
-            mv = map_view(scene, f["id"])
-            out.append(Floor(id=str(f["id"]), name=str(f.get("name") or f["id"]),
-                             map_scene=mv.name if mv is not None else "", folder=str(f.get("folder") or "")))
+    for n, f in enumerate(x for x in visit_data(scene).get("floors", []) if isinstance(x, dict) and x.get("id")):
+        mv = map_view(scene, f["id"])
+        out.append(Floor(id=str(f["id"]), name=str(f.get("name") or f["id"]),
+                         map_scene=mv.name if mv is not None else "", folder=str(f.get("folder") or ""),
+                         color=str(f.get("color") or FLOOR_COLORS[n % len(FLOOR_COLORS)])))
     return out
+
+
+def floor_color(scene, floor: str) -> str:
+    """The colour of a floor (``""`` for no floor)."""
+    return next((f.color for f in floors(scene) if f.id == floor), "")
+
+
+def map_point_ids(scene, view) -> list:
+    """The ids of the points a map shows: every one (``tots``), the ones ticked (``punts``), or by default the ones of its floor
+    (a map of no floor: every one). In the visit's order."""
+    d = data_of(view)
+    ids = [data_of(v).get("id") for v in point_views(scene)]
+    if d.get("tots"):
+        return ids
+    if isinstance(d.get("punts"), list):
+        keep = set(d["punts"])
+        return [i for i in ids if i in keep]
+    floor = floor_of(view)
+    return [data_of(v).get("id") for v in point_views(scene) if not floor or floor_of(v) == floor]
+
+
+def maps(scene) -> list:
+    return [MapDef(id=map_id(v), name=v.name, scene=v.name, floor=floor_of(v), point_ids=map_point_ids(scene, v))
+            for v in map_views(scene)]
 
 
 def floor_folder(scene, floor: str) -> str:
@@ -107,7 +148,7 @@ def to_visit(scene) -> Visit:
     return Visit(title=str(d.get("title", "")), subtitle=str(d.get("subtitle", "")),
                  info=str(d.get("info", "")), theme=str(d.get("theme", "clar")),
                  map_scene=mv.name if mv is not None else "", points=points(scene), floors=floors(scene),
-                 tags=dict(d.get("tags") or {}))
+                 maps=maps(scene), tags=dict(d.get("tags") or {}))
 
 
 def has_render_studio(view) -> bool:
@@ -349,14 +390,19 @@ def remove_point(history, scene, view) -> bool:
 
 
 def move_in_order(history, scene, view, step: int) -> bool:
-    ids = [data_of(v).get("id") for v in point_views(scene)]
+    """One place up (``-1``) or down (``1``) among the points of its own floor."""
+    views = point_views(scene)
+    ids = [data_of(v).get("id") for v in views]
     pid = data_of(view).get("id")
     if pid not in ids:
         return False
-    at, to = ids.index(pid), ids.index(pid) + step
-    if not 0 <= to < len(ids):
+    same = [data_of(v).get("id") for v in views if floor_of(v) == floor_of(view)]
+    at = same.index(pid)
+    to = at + step
+    if not 0 <= to < len(same):
         return False
-    ids.insert(to, ids.pop(at))
+    a, b = same[at], same[to]
+    ids[ids.index(a)], ids[ids.index(b)] = b, a
     return run(history, lambda sc: _put_data(sc, order=ids))
 
 
@@ -369,64 +415,116 @@ def set_visit(history, scene, **fields) -> bool:
     return run(history, lambda sc: _put_data(sc, **fields))
 
 
-# ---- The map ---------------------------------------------------------------------------
-def make_map(history, scene, camera, eye_z=None, alt=DEFAULT_EYE, style=None, name=None, floor=""):
-    """A map scene: isometric, parallel, the model cut at eye height by a
-    section plane (the model's active one; it is made here and goes with the
-    undo). Returns the scene (``None`` if it failed)."""
+# ---- The maps --------------------------------------------------------------------------
+def _next_map_id(scene) -> str:
+    taken = {map_id(v) for v in scene.saved_views if is_map(v)}
+    n = 1
+    while f"m{n}" in taken:
+        n += 1
+    return f"m{n}"
+
+
+def _new_map(sc, camera, floor, eye_z, alt, style, name):
+    """A map scene inside a mutation (see :func:`make_map`)."""
     from PySide6.QtGui import QVector3D
     from core.saved_views import SavedView
+    lo, hi = sc.bounds()
+    cam = copy.copy(camera)
+    try:
+        cam.locked, cam.lock_parts = False, frozenset()
+    except AttributeError:
+        pass
+    cam.set_view("iso")
+    cam.perspective = False
+    cam.two_point = False
+    if lo is not None:
+        cam.fit_box(lo, hi)
+    zs = [eye_of(v)[2] for v in point_views(sc) if floor_of(v) == floor]
+    z = eye_z if eye_z is not None else (sorted(zs)[len(zs) // 2] if zs else ((lo.z() if lo is not None else 0.0) + alt))
+    try:
+        from core.section import SectionPlane
+        plane = SectionPlane(QVector3D(0, 0, z), QVector3D(0, 0, 1), name="Visita virtual")
+        sc.section_planes.append(plane)
+        sc.set_active_section(plane)
+        if hasattr(sc, "bump_sections"):
+            sc.bump_sections()
+    except Exception:  # noqa: BLE001 - no sections in this IngeTrazo: the map goes without the cut
+        pass
+    label = name or (tr("Map") if not floor else tr("Map {floor}", floor=_floor_name(sc, floor)))
+    view = SavedView.capture(unique_scene_name(sc, label), sc, cam, style)
+    view.folder = floor_folder(sc, floor)
+    _set_extras(view, mapa=True, planta=floor, mid=_next_map_id(sc))
+    sc.saved_views.append(view)
+    _ensure_folder(sc)
+    if not floor and not visit_data(sc).get("map_scene"):
+        _put_data(sc, map_scene=view.name)
+    return view
+
+
+def make_map(history, scene, camera, eye_z=None, alt=DEFAULT_EYE, style=None, name=None, floor=""):
+    """A map scene: isometric, parallel, the model cut at eye height by a section plane (the model's active one; it is made
+    here and goes with the undo). A floor can have several maps. Returns the scene (``None`` if it failed)."""
+    made = []
+    run_ok = run(history, lambda sc: made.append(_new_map(sc, camera, floor, eye_z, alt, style, name)))
+    return made[0] if run_ok and made else None
+
+
+def floors_without_map(scene) -> list:
+    """The floors that have points and no map scene."""
+    have = {floor_of(v) for v in scene.saved_views if is_map(v)}
+    used = {floor_of(v) for v in point_views(scene)}
+    return [f for f in floors(scene) if f.id in used and f.id not in have]
+
+
+def ensure_floor_maps(history, scene, camera, alt=DEFAULT_EYE, style=None) -> list:
+    """A map for every floor that has points and none: isometric, cut at the height of that floor's eyes. ONE undo step.
+    Returns the names of the scenes made (empty: nothing to do, or it failed)."""
+    todo = [f.id for f in floors_without_map(scene)]
+    if not todo:
+        return []
     made = []
 
     def mutate(sc):
-        lo, hi = sc.bounds()
-        cam = copy.copy(camera)
-        try:
-            cam.locked, cam.lock_parts = False, frozenset()
-        except AttributeError:
-            pass
-        cam.set_view("iso")
-        cam.perspective = False
-        cam.two_point = False
-        if lo is not None:
-            cam.fit_box(lo, hi)
-        zs = [eye_of(v)[2] for v in point_views(sc) if floor_of(v) == floor]
-        z = eye_z if eye_z is not None else (sorted(zs)[len(zs) // 2] if zs else ((lo.z() if lo is not None else 0.0) + alt))
-        try:
-            from core.section import SectionPlane
-            plane = SectionPlane(QVector3D(0, 0, z), QVector3D(0, 0, 1), name="Visita virtual")
-            sc.section_planes.append(plane)
-            sc.set_active_section(plane)
-            if hasattr(sc, "bump_sections"):
-                sc.bump_sections()
-        except Exception:  # noqa: BLE001 - no sections in this IngeTrazo: the map goes without the cut
-            pass
-        for v in sc.saved_views:
-            if is_map(v) and floor_of(v) == floor:
-                _set_extras(v, mapa=False)
-        label = name or (tr("Map") if not floor else tr("Map {floor}", floor=_floor_name(sc, floor)))
-        view = SavedView.capture(unique_scene_name(sc, label), sc, cam, style)
-        view.folder = floor_folder(sc, floor)
-        _set_extras(view, mapa=True, planta=floor)
-        sc.saved_views.append(view)
-        _ensure_folder(sc)
-        if not floor:
-            _put_data(sc, map_scene=view.name)
-        made.append(view)
+        for fid in todo:
+            made.append(_new_map(sc, camera, fid, None, alt, style, None).name)
 
-    return made[0] if run(history, mutate) and made else None
+    return made if run(history, mutate) else []
 
 
 def choose_map(history, scene, view, floor="") -> bool:
-    """An existing scene is the map (of the floor) from now on."""
+    """An existing scene is a map of the floor from now on (the floor's other maps stay)."""
     def mutate(sc):
-        for v in sc.saved_views:
-            if is_map(v) and v is not view and floor_of(v) == floor:
-                _set_extras(v, mapa=False)
-        _set_extras(view, mapa=True, planta=floor)
-        if not floor:
+        extras = {"mapa": True, "planta": floor}
+        if not data_of(view).get("mid"):
+            extras["mid"] = _next_map_id(sc)
+        _set_extras(view, **extras)
+        if not floor and not visit_data(sc).get("map_scene"):
             _put_data(sc, map_scene=view.name)
     return run(history, mutate)
+
+
+def unset_map(history, scene, view) -> bool:
+    """The scene is no longer a map (it stays as a scene)."""
+    def mutate(sc):
+        _set_extras(view, mapa=False)
+        if visit_data(sc).get("map_scene") == view.name:
+            nxt = next((v for v in sc.saved_views if is_map(v) and v is not view and not floor_of(v)), None)
+            _put_data(sc, map_scene=nxt.name if nxt is not None else "")
+    return run(history, mutate)
+
+
+def set_map_points(history, scene, view, ids=None, everyone=False) -> bool:
+    """Which points a map shows: ``everyone`` (all of them), a list of ids, or ``None`` (the default: its floor's)."""
+    def mutate(sc):
+        _set_extras(view, tots=bool(everyone), punts=None if ids is None else list(ids))
+    return run(history, mutate)
+
+
+def toggle_map_point(history, scene, view, pid: str, on: bool) -> bool:
+    """One point shown or not in a map (the list becomes explicit)."""
+    now = map_point_ids(scene, view)
+    new = [i for i in now if i != pid] + ([pid] if on and pid not in now else [])
+    return set_map_points(history, scene, view, new)
 
 
 # ---- Floors (plantes) -------------------------------------------------------------------
@@ -457,6 +555,23 @@ def add_floor(history, scene, name=None) -> str:
         made.append(fid)
 
     return made[0] if run(history, mutate) and made else ""
+
+
+def set_floor_color(history, scene, floor: str, color: str) -> bool:
+    def mutate(sc):
+        items = visit_data(sc).get("floors", [])
+        for f in items:
+            if f.get("id") == floor:
+                f["color"] = color
+        _put_data(sc, floors=items)
+    return run(history, mutate)
+
+
+def next_floor_color(scene, floor: str) -> str:
+    """The colour after the floor's own in the palette."""
+    cur = floor_color(scene, floor)
+    k = FLOOR_COLORS.index(cur) if cur in FLOOR_COLORS else -1
+    return FLOOR_COLORS[(k + 1) % len(FLOOR_COLORS)]
 
 
 def rename_floor(history, scene, floor: str, name: str) -> bool:

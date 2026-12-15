@@ -87,6 +87,26 @@ def validate_manifest(manifest, assets=None) -> list[dict]:
                     if "north" in f and not _num(f["north"]):
                         bad("not_number", f"floors[{n}]: 'north' must be a number (degrees).", field=f"floors[{n}]")
 
+    maps_cfg = manifest.get("maps")
+    map_ids = []
+    if maps_cfg is not None:
+        if not isinstance(maps_cfg, list):
+            bad("maps_invalid", "'maps' must be a list of {\"id\", \"name\", \"floor\"}.", field="maps")
+        else:
+            for n, m in enumerate(maps_cfg):
+                if not isinstance(m, dict) or not isinstance(m.get("id"), str) or not m["id"].strip():
+                    bad("maps_invalid", f"maps[{n}] must be an object with a text 'id'.", field=f"maps[{n}]")
+                elif m["id"] in map_ids:
+                    bad("map_duplicate", f"Duplicate map id {m['id']!r}.", field=f"maps[{n}]")
+                else:
+                    map_ids.append(m["id"])
+                    if not isinstance(m.get("name", m["id"]), str):
+                        bad("not_text", f"maps[{n}]: 'name' must be text.", field=f"maps[{n}]")
+                    if m.get("floor") not in (None, "") and m["floor"] not in floor_ids:
+                        bad("map_floor_unknown", f"maps[{n}]: floor {m['floor']!r} is not in 'floors'.", field=f"maps[{n}]")
+                    if "north" in m and not _num(m["north"]):
+                        bad("not_number", f"maps[{n}]: 'north' must be a number (degrees).", field=f"maps[{n}]")
+
     start = manifest.get("start")
     if start is not None and start not in seen:
         bad("start_unknown", f"'start' points to {start!r}, which is not a point id.", field="start")
@@ -109,6 +129,18 @@ def validate_manifest(manifest, assets=None) -> list[dict]:
                 bad("map_pos_invalid", f"Point {pid!r}: 'map' must be [x, y] (numbers 0..1).", point=pid, field="map")
             elif not all(0 <= c <= 1 for c in pm):
                 bad("map_pos_range", f"Point {pid!r}: 'map' {list(pm)} is outside 0..1.", point=pid, field="map")
+        pos = p.get("pos")
+        if pos is not None:
+            if not isinstance(pos, dict):
+                bad("pos_invalid", f"Point {pid!r}: 'pos' must be {{map id: [x, y]}}.", point=pid, field="pos")
+            else:
+                for mid, xy in pos.items():
+                    if mid not in map_ids:
+                        bad("map_unknown", f"Point {pid!r}: 'pos' names map {mid!r}, which is not in 'maps'.", point=pid, field="pos")
+                    if not (isinstance(xy, (list, tuple)) and len(xy) == 2 and all(_num(c) for c in xy)):
+                        bad("map_pos_invalid", f"Point {pid!r}: 'pos' of {mid!r} must be [x, y] (numbers 0..1).", point=pid, field="pos")
+                    elif not all(0 <= c <= 1 for c in xy):
+                        bad("map_pos_range", f"Point {pid!r}: 'pos' of {mid!r} {list(xy)} is outside 0..1.", point=pid, field="pos")
         for k, l in enumerate(p.get("links") or []):
             f = f"links[{k}]"
             if not isinstance(l, dict):
@@ -143,7 +175,13 @@ def validate_manifest(manifest, assets=None) -> list[dict]:
                 bad("image_missing", f"Point {pid!r} has no image in 'assets'.", point=pid)
             elif not Path(a).is_file():
                 bad("image_file", f"Image of point {pid!r} not found: {a}", point=pid)
-        for fid in floor_ids:
+        for mid in map_ids:
+            a = assets.get("__map:" + mid)
+            if a is None:
+                bad("map_image_missing", f"Map {mid!r} has no \"__map:{mid}\" image in 'assets'.", field="maps")
+            elif not Path(a).is_file():
+                bad("map_image_file", f"Map image of {mid!r} not found: {a}", field="maps")
+        for fid in (floor_ids if maps_cfg is None else []):          # first version: one map per floor, named like it
             a = assets.get("__map:" + fid)
             if a is None:
                 bad("map_image_missing", f"Floor {fid!r} has no \"__map:{fid}\" image in 'assets'.", field="floors")

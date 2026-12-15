@@ -43,11 +43,12 @@ p{margin:6px 0}
 #ftabs{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0 0}
 #ftabs button{border:1px solid var(--border);background:transparent;color:var(--fg);border-radius:var(--radius);padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
 #ftabs button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
-#plist li.fl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:10px 0 2px}
+#plist li.fl{cursor:pointer;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:10px 0 2px}
 #map{position:relative;width:100%;aspect-ratio:3/2;background-size:cover;background-position:center;border-radius:var(--radius);margin:10px 0;overflow:hidden}
-.dot{position:absolute;width:22px;height:22px;border-radius:50%;transform:translate(-50%,-50%);border:3px solid #fff;background:var(--accent);cursor:pointer;box-shadow:0 1px 5px #0007;padding:0}
-.dot.on{width:28px;height:28px;outline:3px solid var(--accent);outline-offset:2px;background:#fff;z-index:1}
+.dot{position:absolute;width:22px;height:22px;border-radius:50%;transform:translate(-50%,-50%);border:3px solid #fff;background:var(--dc,var(--accent));cursor:pointer;box-shadow:0 1px 5px #0007;padding:0}
+.dot.on{width:28px;height:28px;outline:3px solid var(--dc,var(--accent));outline-offset:2px;background:#fff;z-index:1}
 .compass{position:absolute;right:8px;top:8px;width:28px;height:28px;border-radius:50%;background:var(--panel);display:grid;place-items:center;font-size:11px;font-weight:700;pointer-events:none}
+#plist li.fl i{width:10px;height:10px;border-radius:50%;flex:none}
 #plist{list-style:none;margin:0;padding:0}
 #plist button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:var(--radius);cursor:pointer}
 #plist button:hover{background:var(--border)}

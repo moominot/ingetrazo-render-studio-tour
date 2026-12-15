@@ -229,7 +229,51 @@ def _make_map(p, ink):                        # a map with a plus
     p.restore()
 
 
+def _up(p, ink):                              # an arrow up
+    p.save()
+    p.setPen(_pen(ink, 4.0))
+    _line(p, (24, 38), (24, 11))
+    _line(p, (12, 22), (24, 10), (36, 22))
+    p.restore()
+
+
+def _down(p, ink):                            # an arrow down
+    p.save()
+    p.setPen(_pen(ink, 4.0))
+    _line(p, (24, 10), (24, 37))
+    _line(p, (12, 26), (24, 38), (36, 26))
+    p.restore()
+
+
+def _link_auto(p, ink):                       # two points joined by a dashed line: the program decides
+    p.save()
+    p.setPen(_pen(ink, 3.5, Qt.DashLine))
+    _line(p, (11, 36), (37, 12))
+    p.restore()
+    _dot(p, 10, 37, 5)
+    _dot(p, 38, 11, 5)
+
+
+def _link_always(p, ink):                     # two points joined by a solid line
+    p.save()
+    p.setPen(_pen(_accent(), 4.5))
+    _line(p, (11, 36), (37, 12))
+    p.restore()
+    _dot(p, 10, 37, 5.5)
+    _dot(p, 38, 11, 5.5)
+
+
+def _link_never(p, ink):                      # two points, no line, a bar across
+    _dot(p, 10, 37, 4.5)
+    _dot(p, 38, 11, 4.5)
+    p.save()
+    p.setPen(_pen(ink, 4.0))
+    _line(p, (15, 15), (33, 33))
+    p.restore()
+
+
 _DRAW = {
+    "up": _up, "down": _down, "link_auto": _link_auto, "link_always": _link_always, "link_never": _link_never,
     "visit": _visit, "points": _points, "map": _map, "export": _export,
     "add_point": _add_point, "look": _look, "move": _move,
     "remove": _remove, "light": _light, "update": _update,

@@ -142,7 +142,10 @@ def test_choose_map_moves_the_flag(app):
     other = SavedView("Plan", extras={})
     app.scene.saved_views.append(other)
     P.choose_map(app.history, app.scene, other)
-    assert P.is_map(other) and not P.is_map(m) and P.map_view(app.scene) is other
+    assert P.is_map(other) and P.is_map(m)                      # a floor can have several maps
+    assert [v.name for v in P.map_views(app.scene)] == [m.name, "Plan"] and P.map_id(m) != P.map_id(other)
+    P.unset_map(app.history, app.scene, m)
+    assert not P.is_map(m) and P.map_view(app.scene) is other
 
 
 def test_to_visit(app):

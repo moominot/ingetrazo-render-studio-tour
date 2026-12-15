@@ -2,11 +2,13 @@
 """The «Virtual visit» tab: three cards (Points · Map · Export) and a foot."""
 from __future__ import annotations
 
+import math
 import threading
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
                                QProgressBar, QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
@@ -64,6 +66,46 @@ def _narrow(combo):
     return combo
 
 
+def _chip(color: str, size: int = 12) -> QIcon:
+    """A small rounded square in the colour of a floor (an empty outline when there is none): the same chip is on the floor,
+    on its points and on its maps, so a glance says who belongs to whom."""
+    pm = QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing, True)
+    box = pm.rect().adjusted(1, 1, -1, -1)
+    if color:
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(color))
+    else:
+        p.setPen(QColor(128, 128, 128))
+        p.setBrush(Qt.NoBrush)
+    p.drawRoundedRect(box, 3, 3)
+    p.end()
+    return QIcon(pm)
+
+
+def _count(n: int, one: str, many: str) -> str:
+    return tr(one, n=n) if n == 1 else tr(many, n=n)
+
+
+def LINKS_LEGEND_TIP() -> str:
+    return tr("Click a point to change how it is linked from here: Automatic (a link when it is seen from here and not too "
+              "far), Always (a link whatever is between) or Never.")
+
+
+#: How a point is linked from the selected one, in the order a click goes through.
+LINK_STATES = ("auto", "always", "never")
+
+
+class ClickBar(QProgressBar):
+    clicked = Signal()
+
+    def mousePressEvent(self, ev) -> None:  # noqa: N802 (Qt)
+        self.clicked.emit()
+        super().mousePressEvent(ev)
+
+
 class CommitText(QPlainTextEdit):
     """A text box that says it is done when it loses the focus (one undo step
     per edit, not one per letter)."""
@@ -82,7 +124,9 @@ class VisitPanel(QWidget):
         self.deps = deps                       # fakes, in the tests
         self.deferred = deferred               # Generate starts after the click has been drawn (tests: at once)
         self.settings = Settings()
-        self._floor = ""
+        self._floor = ""                       # the floor selected in the list
+        self._map = ""                         # id of the map selected in its list
+        self._made_maps: list = []             # the maps Generate made for floors that had none
         self.settings.load()
         self._loading = False
         self._rows: list = []                  # [(id, label)] shown in the list
@@ -155,11 +199,22 @@ class VisitPanel(QWidget):
         box = card.body_layout
         self.list = QListWidget()
         self.list.setMinimumHeight(86)
-        self.list.setMaximumHeight(104)
-        self.list.setToolTip(tr("The points of the visit, in the order of the page. Each one is a scene in the "
-                                "folder «Visita virtual»."))
+        self.list.setMaximumHeight(130)
+        self.list.setIconSize(QSize(12, 12))
+        self.list.setToolTip(tr("The points of the visit, floor by floor and in the order of the page. Each one is a scene "
+                                "in the folder «Visita virtual»."))
         self.list.currentRowChanged.connect(self._selected)
         box.addWidget(self.list)
+        order = QGridLayout()
+        order.setContentsMargins(0, 0, 0, 0)
+        order.setSpacing(4)
+        self.up_btn = _button(tr("Up"), "up", tr("One place earlier in the order of its floor."))
+        self.up_btn.clicked.connect(lambda _c=False: self.move_in_order(-1))
+        self.down_btn = _button(tr("Down"), "down", tr("One place later in the order of its floor."))
+        self.down_btn.clicked.connect(lambda _c=False: self.move_in_order(1))
+        order.addWidget(self.up_btn, 0, 0)
+        order.addWidget(self.down_btn, 0, 1)
+        box.addLayout(order)
 
         host = QWidget()
         form = QFormLayout(host)
@@ -168,6 +223,12 @@ class VisitPanel(QWidget):
         self.name_edit = QLineEdit()
         self.name_edit.editingFinished.connect(self._commit_point)
         form.addRow(tr("Name"), self.name_edit)
+        self.point_floor = _narrow(QComboBox())
+        self.point_floor.setIconSize(QSize(12, 12))
+        self.point_floor.setToolTip(tr("The floor this point belongs to: its scene goes to that floor's folder."))
+        self.point_floor.activated.connect(self._point_floor_picked)
+        self.point_floor_label = QLabel(tr("Floor"))
+        form.addRow(self.point_floor_label, self.point_floor)
         self.text_edit = CommitText()
         self.text_edit.setFixedHeight(54)
         self.text_edit.setPlaceholderText(tr("Text shown with this view"))
@@ -180,13 +241,15 @@ class VisitPanel(QWidget):
         form.addRow(tr("Eye height"), self.eye_box)
         box.addWidget(host)
 
-        box.addWidget(_caption(tr("Links from this point (click to change)")))
+        links_label = _caption(tr("Links from here"))
+        links_label.setToolTip(LINKS_LEGEND_TIP())
+        box.addWidget(links_label)
         self.links_list = QListWidget()
         self.links_list.setMinimumHeight(60)
-        self.links_list.setMaximumHeight(96)
-        self.links_list.setToolTip(tr(
-            "Half ticked: automatic (the points seen from here). Ticked: always linked. Empty: never linked."))
-        self.links_list.itemChanged.connect(lambda _i: self._commit_links())
+        self.links_list.setMaximumHeight(110)
+        self.links_list.setIconSize(QSize(16, 16))
+        self.links_list.setToolTip(LINKS_LEGEND_TIP())
+        self.links_list.itemClicked.connect(self._cycle_link)
         box.addWidget(self.links_list)
         self.open_edit = QLineEdit()
         self.open_edit.setPlaceholderText(tr("Automatic: BIM doors and layers named door, porta, puerta…"))
@@ -219,49 +282,101 @@ class VisitPanel(QWidget):
     def _build_floors(self, lay) -> None:
         card = self.floors_card = Card(tr("Floors"), "floors", icon="floor", kind="column")
         box = card.body_layout
-        self.floor_combo = _narrow(QComboBox())
-        self.floor_combo.setToolTip(tr(
-            "The floor you work on: the points you add and the map you make go to it. A floor is a folder of scenes "
-            "inside «Visita virtual», with its own map scene; the page gets a tab for each."))
-        self.floor_combo.currentIndexChanged.connect(self._floor_picked)
-        box.addWidget(self.floor_combo)
+        self.floor_list = QListWidget()
+        self.floor_list.setIconSize(QSize(14, 14))
+        self.floor_list.setMinimumHeight(44)
+        self.floor_list.setMaximumHeight(120)
+        self.floor_list.setToolTip(tr(
+            "A floor is a folder of scenes inside «Visita virtual», with a colour: its points carry it everywhere. "
+            "The page lists the points floor by floor."))
+        self.floor_list.currentRowChanged.connect(self._floor_picked)
+        box.addWidget(self.floor_list)
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(4)
-        self.floor_add = _button(tr("New floor"), "floor", tr("Add a floor to the visit (a folder in the Scenes tab)."))
+        self.floor_add = _button(tr("New"), "floor", tr("Add a floor to the visit (a folder in the Scenes tab)."))
         self.floor_add.clicked.connect(lambda _c=False: self.add_floor())
-        self.floor_remove = _button(tr("Remove floor"), "remove", tr(
+        self.floor_remove = _button(tr("Remove"), "remove", tr(
             "The floor goes; its scenes stay in «Visita virtual», without a floor."))
         self.floor_remove.clicked.connect(lambda _c=False: self.remove_floor())
         grid.addWidget(self.floor_add, 0, 0)
         grid.addWidget(self.floor_remove, 0, 1)
         box.addLayout(grid)
+        row = QHBoxLayout()
+        row.setSpacing(4)
         self.floor_name = QLineEdit()
         self.floor_name.setPlaceholderText(tr("Floor name"))
         self.floor_name.editingFinished.connect(self._commit_floor_name)
-        box.addWidget(self.floor_name)
-        self.point_floor = _narrow(QComboBox())
-        self.point_floor.setToolTip(tr("The floor of the selected point."))
-        self.point_floor.activated.connect(self._point_floor_picked)
-        box.addWidget(self.point_floor)
+        row.addWidget(self.floor_name, 1)
+        self.floor_color = QToolButton()
+        self.floor_color.setFixedSize(28, 28)
+        self.floor_color.setIconSize(QSize(16, 16))
+        self.floor_color.setToolTip(tr("Colour of the floor: click for the next one."))
+        self.floor_color.clicked.connect(lambda _c=False: self._next_color())
+        row.addWidget(self.floor_color)
+        self.floor_row = QWidget()
+        self.floor_row.setLayout(row)
+        row.setContentsMargins(0, 0, 0, 0)
+        box.addWidget(self.floor_row)
         lay.addWidget(card)
 
     def _build_map(self, lay) -> None:
-        card = self.map_card = Card(tr("Map"), "map", icon="map", kind="column")
+        card = self.map_card = Card(tr("Maps"), "map", icon="map", kind="column")
         box = card.body_layout
-        self.map_label = _caption()
-        box.addWidget(self.map_label)
-        self.map_combo = _narrow(QComboBox())
-        self.map_combo.setToolTip(tr("Use another scene as the map."))
-        self.map_combo.activated.connect(self._map_picked)
-        box.addWidget(self.map_combo)
+        self.map_list = QListWidget()
+        self.map_list.setIconSize(QSize(14, 14))
+        self.map_list.setMinimumHeight(44)
+        self.map_list.setMaximumHeight(110)
+        self.map_list.setToolTip(tr(
+            "A map is a scene (isometric, a section, see-through…) that the page draws the points on. A floor can have "
+            "several; each shows the points ticked below."))
+        self.map_list.currentRowChanged.connect(self._map_row_picked)
+        box.addWidget(self.map_list)
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(4)
         self.map_make = _button(tr("Make map"), "make_map", tr(
-            "A scene seen from above in isometric, with the model cut at eye height."))
+            "A scene seen from above in isometric, with the model cut at eye height; it goes to the selected floor."))
         self.map_make.clicked.connect(lambda _c=False: self.make_map())
-        box.addWidget(self.map_make)
-        self.map_show = _button(tr("Show map"), "look", tr("The 3D view goes to the map scene."))
+        self.map_show = _button(tr("Show"), "look", tr("The 3D view goes to the map scene."))
         self.map_show.clicked.connect(lambda _c=False: self.show_map())
-        box.addWidget(self.map_show)
+        grid.addWidget(self.map_make, 0, 0)
+        grid.addWidget(self.map_show, 0, 1)
+        box.addLayout(grid)
+        row = QHBoxLayout()
+        row.setSpacing(4)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.map_combo = _narrow(QComboBox())
+        self.map_combo.setToolTip(tr("Use a scene you already have as a map of the selected floor."))
+        self.map_combo.activated.connect(self._map_picked)
+        row.addWidget(self.map_combo, 1)
+        self.map_unset = QToolButton()
+        self.map_unset.setFixedSize(28, 28)
+        self.map_unset.setIcon(icons.icon("remove"))
+        self.map_unset.setIconSize(QSize(16, 16))
+        self.map_unset.setToolTip(tr("This scene stops being a map (the scene itself stays)."))
+        self.map_unset.clicked.connect(lambda _c=False: self.unset_map())
+        row.addWidget(self.map_unset)
+        box.addLayout(row)
+        self.map_points_label = _caption(tr("Points on the map"))
+        box.addWidget(self.map_points_label)
+        self.map_points = QListWidget()
+        self.map_points.setIconSize(QSize(12, 12))
+        self.map_points.setMinimumHeight(70)
+        self.map_points.setMaximumHeight(150)
+        self.map_points.setToolTip(tr("Tick the points this map shows, whatever their floor."))
+        self.map_points.itemChanged.connect(self._map_point_ticked)
+        box.addWidget(self.map_points)
+        pick = QGridLayout()
+        pick.setContentsMargins(0, 0, 0, 0)
+        pick.setSpacing(4)
+        self.map_all = _button(tr("All"), "points", tr("Show every point on this map."))
+        self.map_all.clicked.connect(lambda _c=False: self._map_points_preset(True))
+        self.map_own = _button(tr("Its floor"), "floor", tr("Only the points of this map's floor."))
+        self.map_own.clicked.connect(lambda _c=False: self._map_points_preset(False))
+        pick.addWidget(self.map_all, 0, 0)
+        pick.addWidget(self.map_own, 0, 1)
+        box.addLayout(pick)
         lay.addWidget(card)
 
     def _build_export(self, lay) -> None:
@@ -332,10 +447,12 @@ class VisitPanel(QWidget):
         grid.addWidget(self.add, 1, 0)
         grid.addWidget(self.generate, 1, 1)
         root.addWidget(foot)
-        self.progress = QProgressBar()
+        self.progress = ClickBar()
+        self.progress.clicked.connect(self._show_modal)
+        self.progress.setToolTip(tr("Click to see the progress window again."))
         self.progress.setRange(0, 1000)
         self.progress.setTextVisible(False)
-        self.progress.setFixedHeight(6)
+        self.progress.setFixedHeight(8)
         self.progress.setVisible(False)
         pad = QWidget()
         pl = QVBoxLayout(pad)
@@ -350,6 +467,20 @@ class VisitPanel(QWidget):
         root.addWidget(self.message)
 
     # ---- refreshing -----------------------------------------------------------------------
+    def _point_rows(self, scene) -> list:
+        """``[(point id or None, text, colour)]``: the points in the visit's order, with a header row (id ``None``) before each
+        floor's when there are floors."""
+        floors = {f.id: f for f in P.floors(scene)}
+        rows, last = [], None
+        for n, v in enumerate(P.point_views(scene), 1):
+            fid = P.floor_of(v) if P.floor_of(v) in floors else ""
+            if floors and fid != last:
+                rows.append((None, floors[fid].name if fid else tr("No floor"), floors[fid].color if fid else ""))
+                last = fid
+            rows.append((P.data_of(v).get("id"), f"{n}  {P.data_of(v).get('nom') or v.name}",
+                         floors[fid].color if fid else ""))
+        return rows
+
     def refresh(self, *_a) -> None:
         """Show the document as it is now (called after any edit, undo, tab change)."""
         if self._loading:
@@ -358,23 +489,24 @@ class VisitPanel(QWidget):
         try:
             scene = self.scene
             views = P.point_views(scene)
-            fl = {f.id: f.name for f in P.floors(scene)}
-            rows = [(P.data_of(v).get("id"),
-                     f"{n}  {P.data_of(v).get('nom') or v.name}" + (f"  · {fl[P.floor_of(v)]}" if P.floor_of(v) in fl else ""))
-                    for n, v in enumerate(views, 1)]
+            rows = self._point_rows(scene)
             keep = self.current_id()
-            if [r[0] for r in rows] == [r[0] for r in self._rows]:
-                for i, (_pid, label) in enumerate(rows):
-                    if self.list.item(i).text() != label:
-                        self.list.item(i).setText(label)
-            else:
+            if rows != self._rows:
                 self.list.clear()
-                for pid, label in rows:
+                for pid, label, color in rows:
                     item = QListWidgetItem(label)
                     item.setData(Qt.UserRole, pid)
+                    item.setIcon(_chip(color) if pid is not None or color else QIcon())
+                    if pid is None:
+                        item.setFlags(Qt.ItemIsEnabled)          # a header: nothing to select
+                        font = item.font()
+                        font.setBold(True)
+                        item.setFont(font)
                     self.list.addItem(item)
-                ids = [r[0] for r in rows]
-                self.list.setCurrentRow(ids.index(keep) if keep in ids else (0 if ids else -1))
+                ids = [r[0] for r in rows if r[0] is not None]
+                want = ids.index(keep) if keep in ids else (0 if ids else -1)
+                at = [i for i, r in enumerate(rows) if r[0] is not None]
+                self.list.setCurrentRow(at[want] if want >= 0 else -1)
             self._rows = rows
             self._warn_lost(views)
             self._load_editors()
@@ -406,37 +538,53 @@ class VisitPanel(QWidget):
 
         self._load_links(view, d)
 
+    def _link_state(self, d, oid) -> str:
+        if oid in (d.get("enllacos_manuals") or ()):
+            return "always"
+        return "never" if oid in (d.get("enllacos_exclosos") or ()) else "auto"
+
+    def _link_text(self, view, other_view, state) -> str:
+        name = P.data_of(other_view).get("nom") or other_view.name
+        words = {"auto": tr("Automatic"), "always": tr("Always"), "never": tr("Never")}[state]
+        if state == "auto":                          # what is cheap to know: how far it is (seen-or-not needs the rays)
+            dist = math.dist(P.eye_of(view), P.eye_of(other_view))
+            words += " · " + (tr("{d} m, too far", d=f"{dist:.0f}") if dist > float(self.settings.max_dist)
+                              else tr("{d} m", d=f"{dist:.0f}"))
+        return f"{name}\n{words}"
+
     def _load_links(self, view, d) -> None:
         mine = d.get("id")
-        manual, excluded = set(d.get("enllacos_manuals") or ()), set(d.get("enllacos_exclosos") or ())
+        bar = self.links_list.verticalScrollBar()
+        scroll = bar.value()
         self.links_list.blockSignals(True)
         self.links_list.clear()
         for v in P.point_views(self.scene):
             other = P.data_of(v)
             if view is None or other.get("id") == mine:
                 continue
-            item = QListWidgetItem(other.get("nom") or v.name)
+            state = self._link_state(d, other.get("id"))
+            item = QListWidgetItem(self._link_text(view, v, state))
             item.setData(Qt.UserRole, other.get("id"))
-            item.setFlags(item.flags() | Qt.ItemIsUserCheckable | Qt.ItemIsUserTristate)
-            oid = other.get("id")
-            item.setCheckState(Qt.Checked if oid in manual else Qt.Unchecked if oid in excluded
-                               else Qt.PartiallyChecked)
+            item.setData(Qt.UserRole + 1, state)
+            item.setIcon(icons.icon("link_" + state))
             self.links_list.addItem(item)
         self.links_list.blockSignals(False)
+        bar.setValue(scroll)
         names = P.visit_data(self.scene).get("open_layers")
         text = ", ".join(names) if names else ""
         if self.open_edit.text() != text and not self.open_edit.hasFocus():
             self.open_edit.setText(text)
 
-    def _commit_links(self) -> None:
+    def _cycle_link(self, item) -> None:
+        """A click on a row (its name too) goes Automatic → Always → Never → Automatic; one undo step each."""
         view = self._current_view()
         if view is None or self._loading:
             return
-        manual, excluded = [], []
-        for i in range(self.links_list.count()):
-            item = self.links_list.item(i)
-            state = item.checkState()
-            (manual if state == Qt.Checked else excluded if state == Qt.Unchecked else []).append(item.data(Qt.UserRole))
+        oid, state = item.data(Qt.UserRole), item.data(Qt.UserRole + 1)
+        new = LINK_STATES[(LINK_STATES.index(state) + 1) % len(LINK_STATES)]
+        d = P.data_of(view)
+        manual = [i for i in (d.get("enllacos_manuals") or ()) if i != oid] + ([oid] if new == "always" else [])
+        excluded = [i for i in (d.get("enllacos_exclosos") or ()) if i != oid] + ([oid] if new == "never" else [])
         if P.set_point(self.history, self.scene, view, links_manual=manual, links_excluded=excluded):
             self._done()
 
@@ -451,41 +599,93 @@ class VisitPanel(QWidget):
         ids = [f.id for f in floors]
         if self._floor not in ids:
             self._floor = ids[0] if ids else ""
-        for combo in (self.floor_combo, self.point_floor):
-            combo.blockSignals(True)
-            combo.clear()
-            if not ids:
-                combo.addItem(tr("No floors"), "")
-            elif combo is self.point_floor:
-                combo.addItem(tr("No floor"), "")
-            for f in floors:
-                combo.addItem(f.name, f.id)
-            combo.blockSignals(False)
-        self.floor_combo.blockSignals(True)
-        self.floor_combo.setCurrentIndex(max(0, self.floor_combo.findData(self._floor)))
-        self.floor_combo.blockSignals(False)
-        cur = P.floor_of(self._current_view()) if self._current_view() is not None else ""
+        views = P.point_views(scene)
+        n_pts = {f.id: sum(1 for v in views if P.floor_of(v) == f.id) for f in floors}
+        n_maps = {f.id: sum(1 for v in P.map_views(scene) if P.floor_of(v) == f.id) for f in floors}
+        self.floor_list.blockSignals(True)
+        self.floor_list.clear()
+        for f in floors:
+            item = QListWidgetItem(f"{f.name}\n" + _count(n_pts[f.id], "{n} point", "{n} points") + " · "
+                                   + _count(n_maps[f.id], "{n} map", "{n} maps"))
+            item.setData(Qt.UserRole, f.id)
+            item.setIcon(_chip(f.color, 14))
+            self.floor_list.addItem(item)
+        self.floor_list.setCurrentRow(ids.index(self._floor) if self._floor in ids else -1)
+        self.floor_list.setFixedHeight(min(3, max(1, len(ids))) * 40 + 6)
+        self.floor_list.blockSignals(False)
+        cur = self._current_view()
+        here = P.floor_of(cur) if cur is not None else ""
         self.point_floor.blockSignals(True)
-        self.point_floor.setCurrentIndex(max(0, self.point_floor.findData(cur)))
+        self.point_floor.clear()
+        self.point_floor.addItem(_chip(""), tr("No floor"), "")
+        for f in floors:
+            self.point_floor.addItem(_chip(f.color), f.name, f.id)
+        self.point_floor.setCurrentIndex(max(0, self.point_floor.findData(here)))
         self.point_floor.blockSignals(False)
-        self.point_floor.setVisible(bool(ids))
-        self.floor_name.setVisible(bool(ids))
-        self.floor_remove.setVisible(bool(ids))
-        name = next((f.name for f in floors if f.id == self._floor), "")
+        for w in (self.point_floor, self.point_floor_label):
+            w.setVisible(bool(ids))
+        for w in (self.floor_list, self.floor_row, self.floor_remove):
+            w.setVisible(bool(ids))
+        sel = next((f for f in floors if f.id == self._floor), None)
+        self.floor_color.setIcon(_chip(sel.color if sel else "", 16))
+        name = sel.name if sel else ""
         if self.floor_name.text() != name and not self.floor_name.hasFocus():
             self.floor_name.setText(name)
 
     def _refresh_map(self, scene) -> None:
-        mv = P.map_view(scene, self._floor)
-        self.map_label.setText(tr("Map: {name}", name=mv.name) if mv is not None else tr("No map scene yet."))
+        maps = P.map_views(scene)
+        ids = [P.map_id(v) for v in maps]
+        if self._map not in ids:
+            own = next((P.map_id(v) for v in maps if P.floor_of(v) == self._floor), None)
+            self._map = own or (ids[0] if ids else "")
+        colors = {f.id: f.color for f in P.floors(scene)}
+        self.map_list.blockSignals(True)
+        self.map_list.clear()
+        for v in maps:
+            n = len(P.map_point_ids(scene, v))
+            item = QListWidgetItem(f"{v.name}\n" + _count(n, "{n} point", "{n} points"))
+            item.setData(Qt.UserRole, P.map_id(v))
+            item.setIcon(_chip(colors.get(P.floor_of(v), ""), 14))
+            self.map_list.addItem(item)
+        self.map_list.setCurrentRow(ids.index(self._map) if self._map in ids else -1)
+        self.map_list.setFixedHeight(min(3, max(1, len(ids))) * 40 + 6)
+        self.map_list.blockSignals(False)
         self.map_combo.blockSignals(True)
         self.map_combo.clear()
         self.map_combo.addItem(tr("Use another scene…"), None)
         for v in scene.saved_views:
-            if not P.is_point(v) and v is not mv:
+            if not P.is_point(v) and not P.is_map(v):
                 self.map_combo.addItem(v.name, v.name)
         self.map_combo.setCurrentIndex(0)
         self.map_combo.blockSignals(False)
+        self._refresh_map_points(scene)
+
+    def _current_map(self):
+        return next((v for v in P.map_views(self.scene) if P.map_id(v) == self._map), None)
+
+    def _refresh_map_points(self, scene) -> None:
+        view = self._current_map()
+        shown = set(P.map_point_ids(scene, view)) if view is not None else set()
+        self.map_points.blockSignals(True)
+        self.map_points.clear()
+        if view is not None:
+            for pid, label, color in self._point_rows(scene):
+                item = QListWidgetItem(label)
+                item.setData(Qt.UserRole, pid)
+                if pid is None:
+                    item.setFlags(Qt.ItemIsEnabled)
+                    font = item.font()
+                    font.setBold(True)
+                    item.setFont(font)
+                    item.setIcon(_chip(color))
+                else:
+                    item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
+                    item.setCheckState(Qt.Checked if pid in shown else Qt.Unchecked)
+                    item.setIcon(_chip(color))
+                self.map_points.addItem(item)
+        self.map_points.blockSignals(False)
+        for w in (self.map_points, self.map_points_label, self.map_all, self.map_own):
+            w.setVisible(view is not None)
 
     def _refresh_export(self, scene) -> None:
         d = P.visit_data(scene)
@@ -516,9 +716,16 @@ class VisitPanel(QWidget):
         has = self._current_view() is not None and not busy
         for b in (self.look, self.move, self.remove, self.edit_light, self.update_btn):
             b.setEnabled(has)
+        view = self._current_view()
+        same = [P.data_of(v).get("id") for v in P.point_views(self.scene) if view is not None and P.floor_of(v) == P.floor_of(view)]
+        at = same.index(P.data_of(view).get("id")) if view is not None and P.data_of(view).get("id") in same else -1
+        self.up_btn.setEnabled(has and at > 0)
+        self.down_btn.setEnabled(has and 0 <= at < len(same) - 1)
         self.add.setEnabled(not busy)
         self.map_make.setEnabled(not busy)
-        self.map_show.setEnabled(P.map_view(self.scene, self._floor) is not None and not busy)
+        has_map = self._current_map() is not None and not busy
+        self.map_show.setEnabled(has_map)
+        self.map_unset.setEnabled(has_map)
         self.generate.setEnabled(True)
         self.generate.setText(tr("Cancel") if busy else tr("Generate"))
         self.generate.setIcon(icons.icon("cancel" if busy else "generate"))
@@ -547,8 +754,14 @@ class VisitPanel(QWidget):
             self.refresh()
             return
         self._load_editors()
+        self._refresh_floors(self.scene)
         self._enable()
         self.app.viewport.update()
+
+    def move_in_order(self, step: int) -> None:
+        view = self._current_view()
+        if view is not None and P.move_in_order(self.history, self.scene, view, step):
+            self._done()
 
     def _commit_point(self) -> None:
         view = self._current_view()
@@ -689,8 +902,42 @@ class VisitPanel(QWidget):
         if view is None:
             self.say(tr("The map scene could not be made."), warn=True)
             return
+        self._map = P.map_id(view)
         self._done()
         self.say(tr("Map scene «{name}» made: isometric, cut at eye height.", name=view.name))
+
+    def _map_picked(self, index) -> None:
+        name = self.map_combo.itemData(index)
+        view = next((v for v in self.scene.saved_views if v.name == name), None)
+        if view is not None and P.choose_map(self.history, self.scene, view, self._floor):
+            self._map = P.map_id(view)
+            self._done()
+
+    def _map_row_picked(self, row) -> None:
+        if self._loading or row < 0:
+            return
+        self._map = self.map_list.item(row).data(Qt.UserRole)
+        self._refresh_map_points(self.scene)
+        self._enable()
+
+    def unset_map(self) -> None:
+        view = self._current_map()
+        if view is not None and P.unset_map(self.history, self.scene, view):
+            self._map = ""
+            self._done()
+
+    def _map_point_ticked(self, item) -> None:
+        view = self._current_map()
+        pid = item.data(Qt.UserRole)
+        if view is None or self._loading or pid is None:
+            return
+        if P.toggle_map_point(self.history, self.scene, view, pid, item.checkState() == Qt.Checked):
+            self._done()
+
+    def _map_points_preset(self, everyone: bool) -> None:
+        view = self._current_map()
+        if view is not None and P.set_map_points(self.history, self.scene, view, None, everyone=everyone):
+            self._done()
 
     def _map_picked(self, index) -> None:
         name = self.map_combo.itemData(index)
@@ -714,11 +961,27 @@ class VisitPanel(QWidget):
                 self._floor = ""
                 self._done()
 
-    def _floor_picked(self, _i) -> None:
-        if self._loading:
+    def _floor_picked(self, row) -> None:
+        if self._loading or row < 0:
             return
-        self._floor = self.floor_combo.currentData() or ""
-        self.refresh()
+        self._floor = self.floor_list.item(row).data(Qt.UserRole) or ""
+        view = self._current_map()
+        if view is None or P.floor_of(view) != self._floor:      # its map comes forward
+            own = next((v for v in P.map_views(self.scene) if P.floor_of(v) == self._floor), None)
+            if own is not None:
+                self._map = P.map_id(own)
+        self._loading = True
+        try:
+            self._refresh_floors(self.scene)
+            self._refresh_map(self.scene)
+            self._enable()
+        finally:
+            self._loading = False
+
+    def _next_color(self) -> None:
+        if self._floor and P.set_floor_color(self.history, self.scene, self._floor,
+                                             P.next_floor_color(self.scene, self._floor)):
+            self._done()
 
     def _commit_floor_name(self) -> None:
         if self._loading or not self._floor:
@@ -735,7 +998,7 @@ class VisitPanel(QWidget):
             self._done()
 
     def show_map(self) -> None:
-        view = P.map_view(self.scene, self._floor)
+        view = self._current_map()
         if view is not None:
             self._show_scene(view)
 
@@ -782,6 +1045,16 @@ class VisitPanel(QWidget):
             self.say(tr("Cancelling…"))
             return
         self._flush()
+        if not P.point_views(self.scene):
+            self.say(tr("There are no points yet. Add one with «Add point»."), warn=True)
+            return
+        self._made_maps = []
+        if P.floors_without_map(self.scene):             # a floor with points and no map gets its own (one undo step)
+            self._studio_panel()
+            self._made_maps = P.ensure_floor_maps(self.history, self.scene, self.app.viewport.camera,
+                                                  alt=self.settings.eye_height)
+            if self._made_maps:
+                self._done()
         visit = P.to_visit(self.scene)
         if not visit.points:
             self.say(tr("There are no points yet. Add one with «Add point»."), warn=True)
@@ -812,8 +1085,10 @@ class VisitPanel(QWidget):
         self.progress.setValue(0)
         self.say(tr("Starting…"))
         from .progress import GenerateDialog
-        self._dialog = GenerateDialog(self.window() or self, on_cancel=self._cancel.set)
+        self._t0 = time.monotonic()
+        self._dialog = GenerateDialog(self.window() or self, on_cancel=self._cancel.set, on_hidden=self._modal_hidden)
         self._worker = True                         # busy: only Cancel works until it ends
+        self._lock_window(True)
         self._enable()
         self._pending = run
         if self.deferred:
@@ -839,14 +1114,57 @@ class VisitPanel(QWidget):
             return "en"
 
     def _on_progress(self, fraction: float, text: str) -> None:
-        self.progress.setValue(int(max(0.0, min(1.0, fraction)) * 1000))
-        self.say(tr(text) if text else "")
+        fraction = max(0.0, min(1.0, fraction))
+        self.progress.setValue(int(fraction * 1000))
+        words = tr(text) if text else ""
         if self._dialog is not None:
-            self._dialog.update_to(fraction, tr(text) if text else "")
+            self._dialog.update_to(fraction, words)
+        if self._dialog is None or not self._dialog.isVisible():       # hidden: the panel says how far it is
+            from .progress import left_text
+            parts = [f"{int(fraction * 100)} %", words, left_text(fraction, time.monotonic() - self._t0)]
+            self.say(f'<a href="show:modal">{" · ".join(x for x in parts if x)}</a>')
+        else:
+            self.say(words)
         QApplication.processEvents()                # the bar moves and Cancel is heard
+
+    def _modal_hidden(self) -> None:
+        self.say(f'<a href="show:modal">{int(self.progress.value() / 10)} % · {tr("Working in the background. Click to see it.")}</a>')
+
+    def _show_modal(self) -> None:
+        if self._dialog is not None:
+            self._dialog.show()
+            self._dialog.raise_()
+            self._dialog.activateWindow()
+
+    def _lock_window(self, on: bool) -> None:
+        """While the model is exported the document must not change under the flow: the 3D view, the menus and the tool bars
+        of the main window are switched off (the tray stays on: it has Cancel and the progress)."""
+        win = getattr(self.app, "window", None)
+        if win is None:
+            return
+        if on:
+            self._locked = []
+            try:
+                from PySide6.QtWidgets import QMenuBar, QToolBar
+                parts = [w for w in (getattr(win, "centralWidget", lambda: None)(),) if w is not None]
+                parts += win.findChildren(QToolBar) + win.findChildren(QMenuBar)
+                for w in parts:
+                    if w.isEnabled() and not w.isAncestorOf(self) and w is not self:
+                        w.setEnabled(False)
+                        self._locked.append(w)
+            except Exception:  # noqa: BLE001 - an unusual window: the dialog's own warning is all there is
+                pass
+        else:
+            for w in getattr(self, "_locked", []):
+                try:
+                    w.setEnabled(True)
+                except RuntimeError:       # the widget is gone
+                    pass
+            self._locked = []
 
     def _on_finished(self, result, error) -> None:
         self._worker = None
+        self._lock_window(False)
         self.progress.setVisible(False)
         if self._dialog is not None:
             self._dialog.finish()
@@ -862,12 +1180,17 @@ class VisitPanel(QWidget):
             self._last_html = result.html
             text = tr("Done: {file}", file=result.html.name) + " · " \
                 + f'<a href="open:file">{tr("Open")}</a> · <a href="open:folder">{tr("Open folder")}</a>'
+            if self._made_maps:
+                text += "<br>" + tr("Maps made for the floors that had none: {names}.", names=", ".join(f"«{n}»" for n in self._made_maps))
             for key, values in result.warnings:
                 text += f'<br><span style="color:{_WARN}">{tr(key, **values)}</span>'
             self.say(text)
         self._enable()
 
     def _open_link(self, link: str) -> None:
+        if link == "show:modal":
+            self._show_modal()
+            return
         if self._last_html is None:
             return
         target = Path(self._last_html)

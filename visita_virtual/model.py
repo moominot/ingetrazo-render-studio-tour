@@ -21,8 +21,19 @@ class Floor:
     """A floor (planta): a group of scenes, a sub-folder of «Visita virtual», with its own map scene."""
     id: str
     name: str
-    map_scene: str = ""
+    map_scene: str = ""             # the scene of its first map
     folder: str = ""
+    color: str = ""                 # "#rrggbb"
+
+
+@dataclass
+class MapDef:
+    """A map: a saved scene that shows the listed points (of any floor)."""
+    id: str
+    name: str                       # the map's own name (= its scene's)
+    scene: str
+    floor: str = ""
+    point_ids: list = field(default_factory=list)
 
 
 @dataclass
@@ -46,4 +57,5 @@ class Visit:
     map_scene: str = ""
     points: list = field(default_factory=list)
     floors: list = field(default_factory=list)   # Floor objects; empty = one map (map_scene) for all
+    maps: list = field(default_factory=list)     # MapDef objects, floor by floor
     tags: dict = field(default_factory=dict)   # point id -> [{"yaw","pitch","text"}]

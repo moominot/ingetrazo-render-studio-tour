@@ -16,6 +16,8 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .model import MapDef
+
 
 class Cancelled(Exception):
     """The user cancelled."""
@@ -94,31 +96,53 @@ def safe_file_name(name: str, default: str = "visita") -> str:
     return (stem or default) + ".html"
 
 
-def build_manifest(visit, links: dict, map_pos: dict | None, lang: str, default_title: str = "",
-                   floor_maps=None) -> dict:
-    """The ``manifest`` that ``export.build.build_html`` takes (docs/FORMAT.md). ``floor_maps``: the ids of the floors whose map
-    was drawn (they go in ``floors``; a point of any other floor goes without one)."""
-    drawn = {f.id: f for f in visit.floors if f.id in (floor_maps or ())}
+def build_manifest(visit, links: dict, map_pos: dict | None, lang: str, default_title: str = "", drawn=None) -> dict:
+    """The ``manifest`` that ``export.build.build_html`` takes (docs/FORMAT.md).
+
+    ``map_pos``: ``{map id: {point id: (x, y)}}``, the maps that were drawn. A visit without floors and with one map keeps the
+    first version's shape (``map``, ``points[].map``, asset ``__map``); any other gets ``maps`` and ``points[].pos`` (asset
+    ``__map:<id>``). ``drawn``: the :class:`MapDef` of those maps (name, floor); a bare id is named after itself."""
+    map_pos = {k: v for k, v in (map_pos or {}).items() if v}
+    by_id = {m.id: m for m in (drawn or ())}
+    legacy = not visit.floors and len(map_pos) == 1
+    floors = {f.id: f for f in visit.floors}
     pts = []
     for p in visit.points:
         item = {"id": p.id, "name": p.name, "text": p.text,
                 "links": [{"to": k.to, "yaw": round(float(k.yaw), 2), "pitch": round(float(k.pitch), 2),
                            "dist": round(float(k.dist), 2)} for k in links.get(p.id, [])],
                 "tags": list((visit.tags or {}).get(p.id, []))}
-        if map_pos and p.id in map_pos:
-            x, y = map_pos[p.id]
-            item["map"] = [round(float(x), 4), round(float(y), 4)]
-        if p.floor and p.floor in drawn:
+        if p.floor in floors:
             item["floor"] = p.floor
+        here = {mid: [round(float(pos[p.id][0]), 4), round(float(pos[p.id][1]), 4)]
+                for mid, pos in map_pos.items() if pos.get(p.id)}
+        if legacy and here:
+            item["map"] = next(iter(here.values()))
+        elif here:
+            item["pos"] = here
         pts.append(item)
     manifest = {"title": visit.title.strip() or default_title or "Virtual visit",     # the page needs a title
                 "subtitle": visit.subtitle, "info": visit.info,
                 "lang": lang if lang in ("ca", "es", "en") else "en", "points": pts}
-    if drawn:
-        manifest["floors"] = [{"id": f.id, "name": f.name, "north": 0} for f in drawn.values()]
-    if map_pos and (not visit.floors or "" in (floor_maps or ())):
+    if floors:
+        manifest["floors"] = [{"id": f.id, "name": f.name, "north": 0, **({"color": f.color} if f.color else {})}
+                              for f in floors.values()]
+    if legacy:
         manifest["map"] = {"image": True, "north": 0}          # «map» asks for the «__map» image: only with a map
+    elif floors or map_pos:
+        manifest["maps"] = [{"id": mid, "name": getattr(by_id.get(mid), "name", mid) or mid,
+                             "floor": getattr(by_id.get(mid), "floor", "") if getattr(by_id.get(mid), "floor", "") in floors else "",
+                             "north": 0} for mid in map_pos]
     return manifest
+
+
+def _maps_to_draw(visit) -> list:
+    """The maps of the visit (a hand-made visit with only ``map_scene`` has one that shows everything)."""
+    if visit.maps:
+        return list(visit.maps)
+    if visit.map_scene:
+        return [MapDef(id="main", name=visit.map_scene, scene=visit.map_scene, point_ids=[p.id for p in visit.points])]
+    return []
 
 
 def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Deps | None = None) -> Result:
@@ -172,41 +196,38 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
         if n > 1 and islands:
             result.warnings.append(("Not linked to the rest: {names}", {"names": ", ".join(islands)}))
 
-    # maps (one per floor; or the only one): 0.70 .. 0.95
-    map_pos = {}
-    assets = {p.id: Path(panos[p.id]) for p in visit.points}
-    drawn = []
-    jobs_map = [("", visit.map_scene, [p for p in visit.points if not p.floor or not _known(visit, p.floor)], "mapa.jpg", "__map")]
-    jobs_map += [(f.id, f.map_scene, [p for p in visit.points if p.floor == f.id], f"mapa-{f.id}.jpg", f"__map:{f.id}")
-                 for f in visit.floors]
-    jobs_map = [j for j in jobs_map if j[1] and j[2]]
-    for k, (fid, scene_name, pts, fname, key) in enumerate(jobs_map):
+    # maps (every map scene, with the points it shows): 0.70 .. 0.95
+    map_pos, assets, made = {}, {p.id: Path(panos[p.id]) for p in visit.points}, []
+    jobs_map = [m for m in _maps_to_draw(visit) if any(i in {p.id for p in visit.points} for i in m.point_ids)]
+    for k, m in enumerate(jobs_map):
         say(STAGES[1][1] + (STAGES[2][1] - STAGES[1][1]) * k / len(jobs_map), "Drawing the map…")
-        map_path = work / fname
+        shown = set(m.point_ids)
+        map_path = work / f"mapa-{_slug(m.id)}.jpg"
         try:
-            pos = deps.render_map(app, scene_name, pts, map_path, width=1600)
+            pos = deps.render_map(app, m.scene, [p for p in visit.points if p.id in shown], map_path, width=1600)
         except Exception as exc:  # noqa: BLE001 - the visit goes on without this map
-            result.warnings.append(("The map could not be drawn: {error}", {"error": str(exc)}))
+            result.warnings.append(("The map {name} could not be drawn: {error}", {"name": m.name, "error": str(exc)}))
             pos = None
         if pos:
-            map_pos.update(pos)
-            assets[key] = map_path
-            drawn.append(fid)
+            map_pos[m.id] = {pid: xy for pid, xy in pos.items() if xy is not None}
+            assets["__map:" + m.id] = map_path
+            made.append(m)
         check()
-    map_pos = map_pos or None
+    if not visit.floors and len(map_pos) == 1:                  # the first version's shape: one map, «__map»
+        assets["__map"] = assets.pop("__map:" + next(iter(map_pos)))
 
     # the page: 0.95 .. 1
     say(STAGES[2][1], "Writing the page…")
     out_path = out_dir / safe_file_name(opts.file_name)
-    manifest = build_manifest(visit, links, map_pos, opts.lang, default_title=out_path.stem, floor_maps=drawn)
+    manifest = build_manifest(visit, links, map_pos, opts.lang, default_title=out_path.stem, drawn=made)
     result.html = Path(deps.build_html(manifest, assets, out_path, theme=opts.theme, css_extra=opts.css_extra,
                                        image_format="jpeg", quality=opts.quality, mode=opts.mode))
     say(1.0, "Done.")
     return result
 
 
-def _known(visit, floor: str) -> bool:
-    return any(f.id == floor for f in visit.floors)
+def _slug(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", str(text)) or "main"
 
 
 def _unreachable(points, links: dict) -> list:

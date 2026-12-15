@@ -243,7 +243,7 @@
   function setActive(id) {
     document.querySelectorAll(".dot,#plist button").forEach(function (d) { d.classList.toggle("on", d.dataset.id === id); });
   }
-  function show(id, arrivalYaw, fast) {
+  function show(id, arrivalYaw, fast, keepMap) {
     if (st.busy) return; st.busy = true;
     var p = byId[id], fade = $("fade"), my = ++reqId;
     function go() {
@@ -267,7 +267,7 @@
       });
       $("pname").textContent = p.name; $("ptext").textContent = p.text || "";
       document.title = T.title + " · " + p.name;
-      if (FL.length && p.map && curFloor !== floorOf(p)) drawMap(floorOf(p));
+      var nm = mapFor(p, keepMap); if (nm && nm !== curMap) drawMap(nm);
       setActive(id);
       try { history.replaceState(null, "", "#" + encodeURIComponent(id)); } catch (x) {}
       dirty = true; fade.style.opacity = 0; setTimeout(function () { st.busy = false; }, fast ? 0 : 250);
@@ -288,43 +288,65 @@
       if (n < 14) requestAnimationFrame(step); else { st.fov = f0; show(l.to, l.yaw); }
     })();
   }
-  var mp = $("map"), ftabs = $("ftabs"), FL = T.floors || [], curFloor = null;
-  var hasMap = !!(T.map && (IMG.__map !== undefined || (T._src || {}).__map));
+  var mp = $("map"), ftabs = $("ftabs"), FL = T.floors || [], MAPS = [], curMap = null;
+  function hasImg(k) { return IMG[k] !== undefined || (T._src || {})[k] !== undefined; }
   function floorOf(p) { return FL.some(function (f) { return f.id === p.floor; }) ? p.floor : ""; }
-  function drawMap(fid) {                              /* the map of a floor (fid "" = the visit's only map) */
-    curFloor = fid; mp.innerHTML = ""; mp.style.backgroundImage = "";
-    var f = FL.filter(function (x) { return x.id === fid; })[0];
-    getSrc(f ? "__map:" + f.id : "__map", function (src) { if (src && curFloor === fid) mp.style.backgroundImage = "url(" + src + ")"; });
+  function floorBy(id) { return FL.filter(function (x) { return x.id === id; })[0]; }
+  function colorOf(fid) { var f = floorBy(fid); return f && f.color ? f.color : ""; }
+  if (T.maps) {                                        /* maps: any scene, with the points it shows (pos per map) */
+    T.maps.forEach(function (m) { MAPS.push({ id: m.id, name: m.name || m.id, floor: m.floor || "", north: m.north, key: "__map:" + m.id }); });
+  } else {                                             /* first version: one map per floor and/or the only one */
+    if (T.map && hasImg("__map")) MAPS.push({ id: "", name: FL.length ? "·" : "", floor: "", north: (T.map || {}).north, key: "__map" });
+    FL.forEach(function (f) { MAPS.push({ id: f.id, name: f.name, floor: f.id, north: f.north, key: "__map:" + f.id }); });
+  }
+  function posOn(p, m) {                               /* where the point is on that map (null: it does not show there) */
+    if (T.maps) return (p.pos && p.pos[m.id]) || null;
+    return p.map && floorOf(p) === m.floor ? p.map : null;
+  }
+  function mapFor(p, keep) {                           /* the map to show for a point: the current one if it is its floor's (or the user clicked on it), else its floor's */
+    var here = MAPS.filter(function (m) { return posOn(p, m); });
+    if (!here.length) return null;
+    var inCur = curMap && here.indexOf(curMap) >= 0;
+    if (inCur && (keep || curMap.floor === floorOf(p))) return curMap;
+    return here.filter(function (m) { return m.floor === floorOf(p); })[0] || (inCur ? curMap : here[0]);
+  }
+  function drawMap(m) {
+    curMap = m; mp.innerHTML = ""; mp.style.backgroundImage = "";
+    getSrc(m.key, function (src) { if (src && curMap === m) mp.style.backgroundImage = "url(" + src + ")"; });
     T.points.forEach(function (p) {
-      if (!p.map || floorOf(p) !== fid) return;
+      var xy = posOn(p, m); if (!xy) return;
       var d = document.createElement("button"); d.type = "button"; d.className = "dot"; d.dataset.id = p.id; d.title = p.name; d.setAttribute("aria-label", p.name);
-      d.style.left = (p.map[0] * 100) + "%"; d.style.top = (p.map[1] * 100) + "%";
-      d.addEventListener("click", function () { show(p.id); });
+      d.style.left = (xy[0] * 100) + "%"; d.style.top = (xy[1] * 100) + "%";
+      var c = colorOf(floorOf(p)); if (c) d.style.setProperty("--dc", c);
+      d.addEventListener("click", function () { show(p.id, undefined, false, true); });
       mp.appendChild(d);
     });
-    var north = f ? f.north : (T.map || {}).north;
-    if (typeof north === "number") {
-      var c = document.createElement("div"); c.className = "compass"; c.textContent = "N"; c.style.transform = "rotate(" + north + "deg)"; mp.appendChild(c);
+    if (typeof m.north === "number") {
+      var c2 = document.createElement("div"); c2.className = "compass"; c2.textContent = "N"; c2.style.transform = "rotate(" + m.north + "deg)"; mp.appendChild(c2);
     }
-    Array.prototype.forEach.call(ftabs.children, function (b) { b.classList.toggle("on", b.dataset.f === fid); });
+    Array.prototype.forEach.call(ftabs.children, function (b) { b.classList.toggle("on", MAPS[+b.dataset.m] === m); });
     if (st.cur) setActive(st.cur);
   }
-  if (FL.length || hasMap) {
-    if (FL.length) {
-      (hasMap ? [{ id: "", name: "·" }] : []).concat(FL).forEach(function (f) {
-        var b = document.createElement("button"); b.type = "button"; b.dataset.f = f.id; b.textContent = f.name;
-        b.addEventListener("click", function () { drawMap(f.id); }); ftabs.appendChild(b);
-      });
-      if (FL.length + (hasMap ? 1 : 0) < 2) ftabs.style.display = "none";
-    } else { ftabs.style.display = "none"; }
-    drawMap(FL.length ? FL[0].id : "");
+  if (MAPS.length) {
+    MAPS.forEach(function (m, i) {
+      var b = document.createElement("button"); b.type = "button"; b.dataset.m = i; b.textContent = m.name || T.title;
+      var c = colorOf(m.floor); if (c) b.style.borderBottom = "3px solid " + c;
+      b.addEventListener("click", function () { drawMap(m); }); ftabs.appendChild(b);
+    });
+    if (MAPS.length < 2) ftabs.style.display = "none";
+    drawMap(MAPS[0]);
   } else { mp.style.display = "none"; ftabs.style.display = "none"; }
   var lastFloor = null;
   T.points.forEach(function (p) {
     var fl = floorOf(p), li = document.createElement("li"), b = document.createElement("button");
     if (FL.length && fl !== lastFloor) {
       lastFloor = fl; var h = document.createElement("li"); h.className = "fl";
-      h.textContent = (FL.filter(function (x) { return x.id === fl; })[0] || { name: "·" }).name; $("plist").appendChild(h);
+      var f0 = floorBy(fl), c = colorOf(fl);
+      h.innerHTML = (c ? "<i style='background:" + c + "'></i>" : "") + esc(f0 ? f0.name : "·");
+      h.addEventListener("click", function () {      /* the name of a floor shows its map */
+        var m = MAPS.filter(function (x) { return x.floor === fl; })[0]; if (m) drawMap(m);
+      });
+      $("plist").appendChild(h);
     }
     b.type = "button"; b.dataset.id = p.id; b.textContent = p.name; b.addEventListener("click", function () { show(p.id); });
     li.appendChild(b); $("plist").appendChild(li);

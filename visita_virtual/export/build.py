@@ -119,7 +119,8 @@ def build_html(manifest: dict, assets: dict, out_path, theme: str = "clar", css_
         p.setdefault("name", p["id"])
         p.pop("image", None)
     wanted = ([p["id"] for p in tour["points"]] + (["__map"] if tour.get("map") else [])
-              + ["__map:" + f["id"] for f in tour.get("floors") or []])
+              + (["__map:" + m["id"] for m in tour["maps"]] if tour.get("maps") is not None
+                 else ["__map:" + f["id"] for f in tour.get("floors") or []]))
 
     panos_js = ""
     if mode == "single":

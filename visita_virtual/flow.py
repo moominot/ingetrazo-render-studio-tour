@@ -82,6 +82,10 @@ class Deps:
         return self._get("build_html", "export.build", "build_html")
 
 
+#: Where each stage of the bar ends: panoramas, links, maps (the page takes the rest). The panel's modal names the stage by it.
+STAGES = (("Panoramas", 0.55), ("Links", 0.70), ("Maps", 0.95), ("Page", 1.0))
+
+
 def safe_file_name(name: str, default: str = "visita") -> str:
     """A file name (with ``.html``) with nothing the file system dislikes."""
     stem = re.sub(r"\.html?$", "", str(name or "").strip(), flags=re.I)
@@ -138,11 +142,11 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
     result = Result()
     n = len(visit.points)
 
-    # panoramas: 0 .. 0.80 of the bar
+    # panoramas: 0 .. 0.55 of the bar (the model's export, then Blender, point by point)
     say(0.0, "Rendering panoramas…")
 
     def pano_progress(i, total, text=""):
-        say(0.80 * (i / max(1, total)), text or "Rendering panoramas…")
+        say(STAGES[0][1] * (i / max(1, total)), "Working out the links…" if text == "done" else (text or "Rendering panoramas…"))
 
     check()
     panos = deps.render_panos(app, visit.points, size=opts.size, out_dir=work, quality=opts.quality,
@@ -156,8 +160,8 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
         raise FlowError("No panorama came back for: {names}", names=", ".join(missing))
     result.panos = dict(panos)
 
-    # links: 0.80 .. 0.85
-    say(0.80, "Working out the links…")
+    # links: 0.55 .. 0.70
+    say(STAGES[0][1], "Working out the links…")
     links = deps.compute_links(visit.points, getattr(app, "scene", None),
                                max_dist=opts.max_dist, max_links=opts.max_links, open_layers=opts.open_layers)
     check()
@@ -168,7 +172,7 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
         if n > 1 and islands:
             result.warnings.append(("Not linked to the rest: {names}", {"names": ", ".join(islands)}))
 
-    # maps (one per floor; or the only one): 0.85 .. 0.93
+    # maps (one per floor; or the only one): 0.70 .. 0.95
     map_pos = {}
     assets = {p.id: Path(panos[p.id]) for p in visit.points}
     drawn = []
@@ -177,7 +181,7 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
                  for f in visit.floors]
     jobs_map = [j for j in jobs_map if j[1] and j[2]]
     for k, (fid, scene_name, pts, fname, key) in enumerate(jobs_map):
-        say(0.85 + 0.08 * k / len(jobs_map), "Drawing the map…")
+        say(STAGES[1][1] + (STAGES[2][1] - STAGES[1][1]) * k / len(jobs_map), "Drawing the map…")
         map_path = work / fname
         try:
             pos = deps.render_map(app, scene_name, pts, map_path, width=1600)
@@ -191,8 +195,8 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
         check()
     map_pos = map_pos or None
 
-    # the page: 0.93 .. 1
-    say(0.93, "Writing the page…")
+    # the page: 0.95 .. 1
+    say(STAGES[2][1], "Writing the page…")
     out_path = out_dir / safe_file_name(opts.file_name)
     manifest = build_manifest(visit, links, map_pos, opts.lang, default_title=out_path.stem, floor_maps=drawn)
     result.html = Path(deps.build_html(manifest, assets, out_path, theme=opts.theme, css_extra=opts.css_extra,

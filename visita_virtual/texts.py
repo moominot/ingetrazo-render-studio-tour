@@ -15,6 +15,20 @@ _TABLE = {
     "Click the title to fold or unfold this group": (
         "Clica el títol per plegar o desplegar aquest grup",
         "Pulsa el título para plegar o desplegar este grupo"),
+    # the progress modal
+    "Panoramas": ("Panorames", "Panoramas"),
+    "Links": ("Enllaços", "Enlaces"),
+    "Maps": ("Mapes", "Mapas"),
+    "Page": ("Pàgina", "Página"),
+    "Step {k} of {n}: {name}": ("Pas {k} de {n}: {name}", "Paso {k} de {n}: {name}"),
+    "Elapsed {time}": ("Han passat {time}", "Han pasado {time}"),
+    "less than a minute left": ("falta menys d'un minut", "falta menos de un minuto"),
+    "about {n} min left": ("falten uns {n} min", "faltan unos {n} min"),
+    "It works in the background: you can wait here.": (
+        "Treballa en segon pla: pots esperar aquí.", "Trabaja en segundo plano: puedes esperar aquí."),
+    "Panorama {i} of {n}: {name}": ("Panorama {i} de {n}: {name}", "Panorama {i} de {n}: {name}"),
+    "Exporting the model for «{name}»…": (
+        "Exportant el model per a «{name}»…", "Exportando el modelo para «{name}»…"),
     # floors
     "Floors": ("Plantes", "Plantas"),
     "Floor {n}": ("Planta {n}", "Planta {n}"),

@@ -57,8 +57,10 @@ def test_three_panos_with_render_studio(tmp_path):
     # orientation: centre of the picture = +Y; the red table of room A is at yaw atan2(1.5, -1.2) = 128.7 degrees from the eye of A
     assert red_yaw(res["sala_a"]) == pytest.approx(math.degrees(math.atan2(1.5, -1.2)), abs=6.0)
     # progress: per point, 1-based, ends with "done"
-    assert calls[0][:2] == (1, 3) and calls[-1] == (3, 3, "done")
-    assert {c[0] for c in calls} == {1, 2, 3}
+    assert calls[0][:2] == (0.0, 3) and calls[-1] == (3, 3, "done")          # the export of the first point, ..., done
+    assert [c[0] for c in calls] == sorted(c[0] for c in calls)             # the share of the panoramas only grows
+    assert any("Panorama 2 of 3" in c[2] for c in calls) and any("Exporting the model" in c[2] for c in calls)
+    assert {c[0] for c in calls if c[2] != "done" and "Exporting" not in c[2]} <= {1.6, 2.3, 3.0}   # rendering: 30 % + 70 % · i / n
 
 
 @needs_studio

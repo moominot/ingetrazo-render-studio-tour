@@ -88,6 +88,7 @@ class VisitPanel(QWidget):
         self._rows: list = []                  # [(id, label)] shown in the list
         self._known: dict = {}                 # id -> name, as of the last refresh
         self._worker = None
+        self._dialog = None
         self._pending = None
         self._cancel = threading.Event()
         self._last_html = None
@@ -810,6 +811,8 @@ class VisitPanel(QWidget):
         self.progress.setVisible(True)
         self.progress.setValue(0)
         self.say(tr("Starting…"))
+        from .progress import GenerateDialog
+        self._dialog = GenerateDialog(self.window() or self, on_cancel=self._cancel.set)
         self._worker = True                         # busy: only Cancel works until it ends
         self._enable()
         self._pending = run
@@ -838,11 +841,16 @@ class VisitPanel(QWidget):
     def _on_progress(self, fraction: float, text: str) -> None:
         self.progress.setValue(int(max(0.0, min(1.0, fraction)) * 1000))
         self.say(tr(text) if text else "")
+        if self._dialog is not None:
+            self._dialog.update_to(fraction, tr(text) if text else "")
         QApplication.processEvents()                # the bar moves and Cancel is heard
 
     def _on_finished(self, result, error) -> None:
         self._worker = None
         self.progress.setVisible(False)
+        if self._dialog is not None:
+            self._dialog.finish()
+            self._dialog = None
         if error is not None:
             if isinstance(error, flow.Cancelled):
                 self.say(tr("Cancelled. What was already rendered is kept for next time."))

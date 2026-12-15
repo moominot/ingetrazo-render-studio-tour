@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .blender import jobs
+from .texts import tr
 from .blender.jobs import Cancelled, RenderError  # noqa: F401 - re-exported
 
 _log = logging.getLogger(__name__)
@@ -81,7 +82,7 @@ def _is_current(job: PanoJob, key: str) -> bool:
 
 
 def prepare_panos(app, points, size: int = 2048, out_dir=None, quality: int = 85, cancelled=None, level=None,
-                  force: bool = False) -> list:
+                  force: bool = False, progress=None) -> list:
     """The jobs for ``points`` (GUI thread). ``level``: Cycles quality 0/1/2 (None = the one in the point's Render Studio
     settings). ``force``: redo every picture."""
     out_dir = Path(out_dir)
@@ -90,7 +91,9 @@ def prepare_panos(app, points, size: int = 2048, out_dir=None, quality: int = 85
     scene = app.scene
     size = int(size)
     jobs_out = []
-    for p in points:
+    for k, p in enumerate(points, 1):
+        if progress is not None:
+            progress(k, len(points), tr("Exporting the model for «{name}»…", name=getattr(p, "name", p.id)))
         j = PanoJob(point=p, out=out_dir / f"{p.id}.jpg", key="", size=size, meta=_meta_path(out_dir, p.id))
         jobs_out.append(j)
         if cancelled is not None and cancelled():
@@ -153,15 +156,16 @@ def run_panos(jobs_list, progress=None, cancelled=None, found=None, app=None, ti
             if progress:
                 progress(i, n, f"{name} (up to date)")
             continue
+        label = tr("Panorama {i} of {n}: {name}", i=i, n=n, name=name)
         if progress:
-            progress(i, n, name)
+            progress(i, n, label)
         last = [0.0]
 
         def on_line(line, i=i, name=name):
             frac = rb.progress_of(line)
             if frac is not None and progress and time.monotonic() - last[0] > 0.5:
                 last[0] = time.monotonic()
-                progress(i, n, f"{name} {frac * 100:.0f} %")
+                progress(i, n, f"{label} {frac * 100:.0f} %")
 
         t0 = time.monotonic()
         try:
@@ -202,5 +206,13 @@ def render_panos(app, points, size: int = 2048, out_dir=None, quality: int = 85,
     Blender works (Blender is stopped at once; what was finished stays). Returns what is ready; see :class:`PanoResult`."""
     if out_dir is None:
         raise ValueError("out_dir is required")
-    todo = prepare_panos(app, points, size, out_dir, quality, cancelled, level, force)
-    return run_panos(todo, progress, cancelled, app=app)
+    def exporting(k, total, text):                     # the model's export: the first 30 % of the panoramas' share
+        if progress:
+            progress(round(0.3 * (k - 1), 6), total, text)
+
+    def rendering(i, total, text):                     # Blender's work: the rest
+        if progress:
+            progress(round(0.3 * total + 0.7 * i, 6), total, text)
+
+    todo = prepare_panos(app, points, size, out_dir, quality, cancelled, level, force, progress=exporting)
+    return run_panos(todo, rendering, cancelled, app=app)

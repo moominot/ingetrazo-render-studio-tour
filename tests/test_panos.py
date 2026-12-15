@@ -155,3 +155,16 @@ def test_without_render_studio_the_core_makes_it(tmp_path, monkeypatch):
     assert left.lightness() > 120 and QImage(str(res["sala_a"])).pixelColor(im.width() - 2, int(0.53 * im.height())).lightness() > 120
     meta = (tmp_path / panos.CACHE_DIR / "sala_a.json").read_text(encoding="utf-8")
     assert '"how": "core"' in meta
+
+
+def test_scene_without_own_settings_uses_the_documents_render_studio_settings():
+    from types import SimpleNamespace
+    from visita_virtual.blender import jobs
+    doc = {"render_studio": {"settings": {"look": "interior", "sliders": {"clouds": 0.25}}}}
+    scene = SimpleNamespace(plugin_data=doc)
+    bare = SimpleNamespace(extras={})
+    own = SimpleNamespace(extras={"render_studio": {"look": "clear"}})
+    assert jobs._raw_settings(bare, scene)["look"] == "interior"
+    assert jobs._raw_settings(own, scene)["look"] == "clear"
+    assert jobs._raw_settings(bare, None) is None
+    assert jobs.settings_digest(bare, scene) != jobs.settings_digest(bare, SimpleNamespace(plugin_data={}))

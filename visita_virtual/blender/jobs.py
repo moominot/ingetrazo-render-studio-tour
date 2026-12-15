@@ -51,20 +51,36 @@ def find_render_studio():
         return None
 
 
-def studio_settings(view):
-    """The cleaned Render Studio settings kept in a scene (``extras["render_studio"]``), or None."""
+def _document_settings(scene):
+    """The settings Render Studio keeps for the whole document (``scene.plugin_data["render_studio"]``): what its panel shows
+    when a scene has none of its own."""
+    block = (getattr(scene, "plugin_data", None) or {}).get("render_studio")
+    raw = block.get("settings") if isinstance(block, dict) else None
+    return raw if isinstance(raw, dict) and raw else None
+
+
+def _raw_settings(view, scene=None):
+    """A scene's own Render Studio settings, else the document's; None when there are none."""
+    own = (getattr(view, "extras", None) or {}).get("render_studio")
+    if isinstance(own, dict) and own:
+        return own
+    return _document_settings(scene) if scene is not None else None
+
+
+def studio_settings(view, scene=None):
+    """The cleaned Render Studio settings of a scene (``extras["render_studio"]``); if it has none, the document's own
+    (clouds, sky, light as the user left them in the panel). None without Render Studio or without any."""
     rs = find_render_studio()
-    raw = (getattr(view, "extras", None) or {}).get("render_studio")
+    raw = _raw_settings(view, scene)
     if rs is None or not raw:
         return None
     store = importlib.import_module(rs.__name__ + ".settings_store")
     return store.clean(raw)
 
 
-def settings_digest(view) -> str:
+def settings_digest(view, scene=None) -> str:
     """Text that changes when what the scene tells Render Studio changes (for the cache key)."""
-    raw = (getattr(view, "extras", None) or {}).get("render_studio") or {}
-    return json.dumps(raw, sort_keys=True, default=str)
+    return json.dumps(_raw_settings(view, scene) or {}, sort_keys=True, default=str)
 
 
 # ---- Cameras -----------------------------------------------------------------------------------
@@ -126,7 +142,7 @@ def write_job(app, view, camera, work: Path, width: int, height: int, *, project
     from core import render_blender as rb
     work.mkdir(parents=True, exist_ok=True)
     rs = find_render_studio()
-    settings = studio_settings(view)
+    settings = studio_settings(view, app.scene)
     with rb.SceneShown(app.scene, view):
         if rs is not None:
             panel = importlib.import_module(rs.__name__ + ".panel")

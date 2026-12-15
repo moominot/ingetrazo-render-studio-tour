@@ -13,6 +13,7 @@ import house_model as H
 
 PK = "ingetrazo_plugin_visita_virtual"
 P = importlib.import_module(PK + ".points")
+L = importlib.import_module(PK + ".labels")
 flow = importlib.import_module(PK + ".flow")
 VisitPanel = importlib.import_module(PK + ".panel").VisitPanel
 dialogs = importlib.import_module(PK + ".dialogs")
@@ -65,6 +66,20 @@ panel.tree.select_node("zone", a)
 panel.toggle_point_on_map(ids[2])
 say("maps:", [(v.name, P.floor_of(v), P.map_point_ids(scene, v)) for v in P.map_views(scene)])
 say("scenes:", [(v.name, v.folder) for v in scene.saved_views])
+# labels: two in front of the first point, one far away; the tree hangs them under the points that see them
+e0 = eyes[0][1]
+for k, (text, dx) in enumerate((("Revoc de calc", 1.8), ("Finestra", -1.8), ("Lluny", 80.0))):
+    L.add_label(panel.history, scene, (e0[0] + dx, e0[1], e0[2] - 0.5), None, text, "info")
+panel._done()
+panel.labels.count()
+from fakes import label_rows
+say("label rows:", [(i, t) for _k, i, t in label_rows(panel)])
+say("unseen group:", [panel.tree.id_of(t) or t.text(0) for t in panel.tree.top_items() if panel.tree.kind_of(t) == "unseen"])
+n = len(panel.history.undo_stack)
+first = next((i for _k, i, t in label_rows(panel) if t == "Finestra"), None)
+if first:
+    panel._map_clicked(panel.tree.item_for("label", first), None)
+    say("eye click ->", [(a["id"], L.is_visible(a)) for a in L.labels(scene)], "undo steps:", len(panel.history.undo_stack) - n)
 # one edit window for a point, as one undo step
 v = P.point_views(scene)[0]
 dlg = dialogs.PointDialog(panel, v)

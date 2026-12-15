@@ -1,76 +1,43 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The «Labels» card of the panel: the tool to add them, the list, the text and the icon of each one, «Show» and «Remove»,
-how many points see it, and the marks in the 3D view. The data and the projection are in :mod:`labels`; this is only the screen."""
+"""The labels of the panel, without a card of their own: they hang in the tree under every point that sees them (the panel shows
+them; this controller works out who sees what, keeps the tool that adds them, the little editor by the click, the marks in the 3D
+view and the actions on one label). The data and the projection are in :mod:`labels`."""
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, QSize, Qt, QTimer
-from PySide6.QtGui import QBrush, QColor, QVector3D
-from PySide6.QtWidgets import QGridLayout, QListWidget, QListWidgetItem
+from PySide6.QtCore import QObject, QTimer
+from PySide6.QtGui import QColor, QVector3D
 
 from . import icons, labels as L, points as P, rich_text as R
 from .label_editor import ICON_NAMES, LabelForm, LabelPopover  # noqa: F401 (ICON_NAMES: kept importable from here)
 from .label_tool import AddLabelTool
 from .texts import tr
-from .ui import Card
 
 _WARN = "#d9731f"
-#: Above this many triangles the card does not work out who sees what while you edit (the export does).
+#: Above this many triangles the panel does not work out who sees what while you edit (the export does).
 MAX_LIVE_TRIS = 600_000
 
 
 class LabelsCard(QObject):
-    """Built by the panel (``panel.labels``); ``card`` is what goes in its column."""
+    """Built by the panel (``panel.labels``). ``add`` is the toolbar's button that switches the tool on."""
 
     def __init__(self, panel) -> None:
         super().__init__(panel)
-        from .panel import _button, _caption
         self.panel = panel
-        self._loading = False
         self.index = L.SeenIndex(MAX_LIVE_TRIS)   # who sees what: worked out in slices, never all at once
         self._counted = False
+        self._signature = None
         self._timer = QTimer(self)               # a moment after the last change the work starts, a few ms at a time
         self._timer.setSingleShot(True)
         self._timer.setInterval(150)
         self._timer.timeout.connect(self._tick)
         self.popover = LabelPopover(self._popover_edit, self._popover_closed, parent=panel)
+        self.popover.form.media_source = lambda: L.media(self.scene)
+        self.popover.form.failed.connect(lambda m: panel.say(m, warn=True))
         self.tool = AddLabelTool(self._tool_add, self._tool_state, self.stop_tool, self._tool_miss)
-
-        card = self.card = Card(tr("Labels"), "labels", icon="label", kind="column")
-        box = card.body_layout
-        self.add = _button(tr("Add label"), "add_label", tr(
+        self.add = panel._tool_button("add_label", tr(
             "Click the model where you want to say something: a material, a door, an explanation. It is placed in the "
             "model, so it shows in every panorama that sees it."), checkable=True)
         self.add.clicked.connect(lambda on: self.start_tool() if on else self.stop_tool())
-        box.addWidget(self.add)
-        self.list = QListWidget()
-        self.list.setMinimumHeight(60)
-        self.list.setMaximumHeight(120)
-        self.list.setIconSize(QSize(16, 16))
-        self.list.setToolTip(tr("The labels of the visit. The number is how many points see it."))
-        self.list.currentRowChanged.connect(self._selected)
-        box.addWidget(self.list)
-        self.form = LabelForm()
-        self.form.changed.connect(self._edited)
-        self.form.failed.connect(lambda m: panel.say(m, warn=True))
-        self.form.media_source = lambda: L.media(self.scene)
-        self.popover.form.media_source = self.form.media_source
-        self.popover.form.failed.connect(lambda m: panel.say(m, warn=True))
-        self.text, self.icon_box = self.form.text, self.form.icon_box
-        box.addWidget(self.form)
-        self.info = _caption("")
-        box.addWidget(self.info)
-        grid = QGridLayout()
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(4)
-        self.show_btn = _button(tr("Show"), "look", tr("The 3D view goes to the label."))
-        self.show_btn.clicked.connect(lambda _c=False: self.show_label())
-        self.remove_btn = _button(tr("Remove"), "remove", tr("Delete the label (Undo brings it back)."))
-        self.remove_btn.clicked.connect(lambda _c=False: self.remove_label())
-        for b in (self.show_btn, self.remove_btn, self.add):
-            b.setStyleSheet("padding: 4px 2px;")
-        grid.addWidget(self.show_btn, 0, 0)
-        grid.addWidget(self.remove_btn, 0, 1)
-        box.addLayout(grid)
         self._install_overlay()
 
     # ---- helpers -------------------------------------------------------------------------
@@ -79,76 +46,50 @@ class LabelsCard(QObject):
         return self.panel.scene
 
     def current_id(self):
-        item = self.list.currentItem()
-        return item.data(Qt.UserRole) if item is not None else None
+        """The label selected in the tree (``None``: what is selected is not a label)."""
+        kind, ident = self.panel._sel()
+        return ident.split("|", 1)[1] if kind == "label" and "|" in ident else None
 
     def _all(self) -> list:
         return L.labels(self.scene)
 
+    @property
+    def counted(self) -> bool:
+        """Is who-sees-what up to date (not being worked out again)?"""
+        return self._counted
+
+    def seen_by(self) -> dict:
+        """``{point id: [label ids]}`` as last worked out (kept while it is worked out again: the tree does not blink)."""
+        out: dict = {}
+        for lid, pids in self.index.seen.items():
+            for pid in pids:
+                out.setdefault(pid, []).append(lid)
+        return out
+
+    def unseen(self) -> list:
+        """The ids of the labels no point sees (only said when the count is up to date)."""
+        if not self._counted:
+            return []
+        return [a["id"] for a in self._all() if not self.index.seen.get(a["id"])]
+
     # ---- showing the document ---------------------------------------------------------------
     def refresh(self) -> None:
-        if self._loading:
-            return
-        self._loading = True
-        try:
-            items = self._all()
-            keep = self.current_id()
-            self.list.clear()
-            for a in items:
-                row = QListWidgetItem()
-                row.setData(Qt.UserRole, a["id"])
-                row.setIcon(icons.icon("tag_" + a["icon"]))
-                self.list.addItem(row)
-            self._paint_rows(items)
-            ids = [a["id"] for a in items]
-            self.list.setCurrentRow(ids.index(keep) if keep in ids else (0 if ids else -1))
-            self._load_editors()
-        finally:
-            self._loading = False
+        """Called by the panel after it shows the document: the count starts again when the labels, the points or the model changed."""
+        items = self._all()
+        sig = (tuple((a["id"], tuple(a["pos"]), tuple(a["normal"] or ())) for a in items),
+               tuple((p.id, tuple(round(c, 3) for c in p.eye)) for p in P.points(self.scene)),
+               getattr(self.scene, "version", 0))
         self.enable()
-        if items or self.panel.app.viewport.active_tool is self.tool:
+        if sig != self._signature and (items or self.panel.app.viewport.active_tool is self.tool):
+            self._signature = sig
             self._schedule(items)          # who sees what is worked out a moment after the last change
-
-    def _paint_rows(self, items=None) -> None:
-        items = self._all() if items is None else items
-        by_id = {a["id"]: a for a in items}
-        for i in range(self.list.count()):
-            row = self.list.item(i)
-            a = by_id.get(row.data(Qt.UserRole))
-            if a is None:
-                continue
-            n = len(self.index.seen.get(a["id"], [])) if self._counted else None
-            tail = "" if n is None else f"  ·  {n}"
-            row.setText((R.first_line(a["text"]) or tr("(no text)")) + tail)
-            row.setForeground(QBrush(QColor(_WARN)) if n == 0 else QBrush())
-
-    def _load_editors(self) -> None:
-        a = L.get(self.scene, self.current_id()) if self.current_id() else None
-        self.form.set_editable(a is not None)
-        self.form.set_values(a["text"] if a else "", a["icon"] if a else "info", a.get("images") if a else ())
-        self._load_info()
-
-    def _load_info(self) -> None:
-        a = self.current_id()
-        if not a or not self._counted:
-            self.info.setText("")
-            return
-        n, total = len(self.index.seen.get(a, [])), len(P.point_views(self.scene))
-        if total == 0:
-            self.info.setText(tr("There are no points yet."))
-        elif n == 0:
-            self.info.setText(f'<span style="color:{_WARN}">' + tr(
-                "Not seen from any point: it will not appear in the visit. Move it, or add a point that sees it.") + "</span>")
-        else:
-            self.info.setText(tr("Seen from {n} of {total} points.", n=n, total=total))
+        elif not items:
+            self._signature = sig
+            self.index.seen = {}
+            self._counted = False
 
     def enable(self) -> None:
-        busy = self.panel._worker is not None
-        has = self.current_id() is not None and not busy
-        self.add.setEnabled(not busy)
-        for b in (self.show_btn, self.remove_btn):
-            b.setEnabled(has)
-        self.form.set_editable(has)
+        self.add.setEnabled(self.panel._worker is None)
 
     def _schedule(self, items=None) -> None:
         """Ask for the count again (what the labels, the points or the document are now) and start it a moment later."""
@@ -169,8 +110,7 @@ class LabelsCard(QObject):
             return
         self._counted = self.index.ready and not self.index.too_big
         if self._counted:
-            self._paint_rows()
-            self._load_info()
+            self.panel.refresh()              # the labels hang under the points that see them
             self.panel.app.viewport.update()
 
     def count(self) -> None:
@@ -181,23 +121,10 @@ class LabelsCard(QObject):
             pass
         self._counted = self.index.ready and not self.index.too_big
         if self._counted:
-            self._paint_rows()
-            self._load_info()
+            self.panel.refresh()
             self.panel.app.viewport.update()
 
     # ---- editing -------------------------------------------------------------------------
-    def _selected(self, _row) -> None:
-        if not self._loading:
-            self._load_editors()
-            self.enable()
-            self.panel.app.viewport.update()
-
-    def _edited(self, text, icon, images=None) -> None:
-        """The form says the text, the icon or the pictures changed: one undo step."""
-        if self._loading or not self.current_id():
-            return
-        self._store(self.current_id(), text, icon, images)
-
     def _store(self, lid, text=None, icon=None, images=None) -> bool:
         v0 = getattr(self.scene, "version", 0)
         if not L.set_label(self.panel.history, self.scene, lid, text=text, icon=icon, images=images):
@@ -209,7 +136,6 @@ class LabelsCard(QObject):
         return True
 
     def flush(self) -> None:
-        self.form._commit_text()
         if self.popover.isVisible():
             self.popover.form._commit_text()
 
@@ -223,8 +149,30 @@ class LabelsCard(QObject):
         except Exception:  # noqa: BLE001
             pass
 
-    def show_label(self) -> None:
-        a = L.get(self.scene, self.current_id()) if self.current_id() else None
+    def edit_label(self, lid=None) -> None:
+        """The edit window of a label (text, icon, pictures); OK is ONE undo step."""
+        from .dialogs import LabelDialog
+        lid = lid or self.current_id()
+        a = L.get(self.scene, lid) if lid else None
+        if a is None:
+            return
+        dlg = LabelDialog(self.panel, a)
+        if self.panel._exec(dlg):
+            self._store(lid, **dlg.values())
+
+    def toggle_visible(self, lid: str) -> bool:
+        """The eye of a label: shown or hidden (ONE undo step). A hidden label has no mark in the 3D view and is not in the page."""
+        a = L.get(self.scene, lid)
+        v0 = getattr(self.scene, "version", 0)
+        if a is None or not L.set_visible(self.panel.history, self.scene, lid, not L.is_visible(a)):
+            return False
+        self.index.adopt(self.scene, v0)
+        self.panel._done()
+        return True
+
+    def show_label(self, lid=None) -> None:
+        lid = lid or self.current_id()
+        a = L.get(self.scene, lid) if lid else None
         if a is None:
             return
         cam = self.panel.app.viewport.camera
@@ -233,8 +181,8 @@ class LabelsCard(QObject):
         self.panel.app.viewport.update()
         self.panel.say(tr("The view is on the label «{name}».", name=a["text"] or tr("(no text)")))
 
-    def remove_label(self) -> None:
-        lid = self.current_id()
+    def remove_label(self, lid=None) -> None:
+        lid = lid or self.current_id()
         v0 = getattr(self.scene, "version", 0)
         if lid and L.remove_label(self.panel.history, self.scene, lid):
             self.popover.finish() if self.popover.label_id == lid else None
@@ -279,9 +227,6 @@ class LabelsCard(QObject):
             return
         self.index.adopt(self.scene, v0)
         self.panel._done()
-        for i in range(self.list.count()):
-            if self.list.item(i).data(Qt.UserRole) == lid:
-                self.list.setCurrentRow(i)
         self.panel.say(tr("Label «{name}» added.", name=R.first_line(text)) if text else tr("Label added: write what it says."))
         self._open_popover(viewport, lid, text, icon, screen)
 
@@ -310,7 +255,7 @@ class LabelsCard(QObject):
         scene = getattr(viewport, "scene", None)
         if scene is None or not self.panel._markers_wanted():
             return
-        items = L.labels(scene)
+        items = L.visible_labels(L.labels(scene))      # a hidden label has no mark
         if not items:
             return
         px, py, front = self.panel.app.world_to_pixels(np.array([a["pos"] for a in items], dtype=float))

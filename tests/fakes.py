@@ -138,6 +138,20 @@ def tree_rows(panel) -> list:
     return out
 
 
+def label_rows(panel) -> list:
+    """``[(kind, id, text)]`` of the label rows (under their points, or in the group of unseen ones), in tree order."""
+    out = []
+    def walk(item):
+        for k in range(item.childCount()):
+            c = item.child(k)
+            if panel.tree.kind_of(c) == "label":
+                out.append(("label", panel.tree.id_of(c), c.text(0)))
+            walk(c)
+    for top in panel.tree.top_items():
+        walk(top)
+    return out
+
+
 def point_ids(panel) -> list:
     return [i for kind, i, _t in tree_rows(panel) if kind == "point"]
 

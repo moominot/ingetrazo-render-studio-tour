@@ -317,6 +317,66 @@ _TABLE = {
     "A scene seen from above in isometric, with the model cut at the eye height of the zone.": (
         "Una escena vista des de dalt en isomètric, amb el model tallat a l'alçada d'ull de la zona.",
         "Una escena vista desde arriba en isométrico, con el modelo cortado a la altura de ojo de la zona."),
+    'About the visit': (
+        'Sobre la visita',
+        'Sobre la visita'),
+    'Add a point to the selected zone: click the floor of the model, drag to say where it looks.': (
+        'Afegeix un punt a la zona seleccionada: clica el terra del model i arrossega per dir cap on mira.',
+        'Añade un punto a la zona seleccionada: haz clic en el suelo del modelo y arrastra para decir hacia dónde mira.'),
+    'Click the map icon of a point to show it on this map or not; the one of a zone, for all its points.': (
+        "Clica la icona de mapa d'un punt per mostrar-lo o no en aquest mapa; la d'una zona, per a tots els seus punts.",
+        'Pulsa el icono de mapa de un punto para mostrarlo o no en este mapa; el de una zona, para todos sus puntos.'),
+    'Delete the selected point and its scene, label, or zone (its scenes stay, without a zone). Undo brings it back.': (
+        "Esborra el punt seleccionat i la seva escena, l'etiqueta o la zona (les escenes es queden, sense zona). Desfés ho recupera.",
+        'Borra el punto seleccionado y su escena, la etiqueta o la zona (las escenas se quedan, sin zona). Deshacer lo recupera.'),
+    'Edit label': (
+        "Edita l'etiqueta",
+        'Edita la etiqueta'),
+    'Edit the selected point (name, zone, eye height, text, links, doors), zone (name, colour) or label (text, icon, pictures).': (
+        "Edita el punt seleccionat (nom, zona, alçada de l'ull, text, enllaços, portes), la zona (nom, color) o l'etiqueta (text, icona, imatges).",
+        'Edita el punto seleccionado (nombre, zona, altura del ojo, texto, enlaces, puertas), la zona (nombre, color) o la etiqueta (texto, icono, imágenes).'),
+    'Hidden: click to show it.': (
+        'Amagada: clica per mostrar-la.',
+        'Oculta: haz clic para mostrarla.'),
+    'Manual…': (
+        'Manual…',
+        'Manual…'),
+    'Map of «{name}»': (
+        'Mapa de «{name}»',
+        'Mapa de «{name}»'),
+    'Not seen': (
+        'Sense veure',
+        'Sin ver'),
+    'Preview': (
+        'Vista prèvia',
+        'Vista previa'),
+    'Shown in the 3D view and in the page: click to hide it.': (
+        'Visible a la vista 3D i a la pàgina: clica per amagar-la.',
+        'Visible en la vista 3D y en la página: haz clic para ocultarla.'),
+    'Subtitle and text of the visit.': (
+        'Subtítol i text de la visita.',
+        'Subtítulo y texto de la visita.'),
+    'Text of the visit': (
+        'Text de la visita',
+        'Texto de la visita'),
+    'The 3D view goes to the eye of the selected point, to the map of the selected zone or to the selected label.': (
+        "La vista 3D va a l'ull del punt seleccionat, al mapa de la zona seleccionada o a l'etiqueta seleccionada.",
+        'La vista 3D va al ojo del punto seleccionado, al mapa de la zona seleccionada o a la etiqueta seleccionada.'),
+    'The visit is a single HTML file. The gyroscope, Cardboard and VR only work if the HTML is served over https (for example GitHub Pages), not by opening the local file or over http.': (
+        "La visita és un sol fitxer HTML. El giroscopi, Cardboard i la VR només funcionen si l'HTML es serveix per https (per exemple GitHub Pages), no obrint el fitxer local ni per http.",
+        'La visita es un solo archivo HTML. El giroscopio, Cardboard y la RV solo funcionan si el HTML se sirve por https (por ejemplo GitHub Pages), no abriendo el archivo local ni por http.'),
+    'The zones of the visit, their points and the labels each point sees, in the order of the page. Drag to reorder, or to move a point to another zone. Double click: rename a zone, edit a point or a label. Right column: on a zone, its map; on a point, whether it shows on the map of the zone you work on; on a label, whether it is shown (eye).': (
+        "Les zones de la visita, els seus punts i les etiquetes que veu cada punt, en l'ordre de la pàgina. Arrossega per reordenar o per moure un punt a una altra zona. Doble clic: canvia el nom d'una zona, edita un punt o una etiqueta. Columna de la dreta: en una zona, el seu mapa; en un punt, si surt al mapa de la zona on treballes; en una etiqueta, si es mostra (ull).",
+        'Las zonas de la visita, sus puntos y las etiquetas que ve cada punto, en el orden de la página. Arrastra para reordenar o para mover un punto a otra zona. Doble clic: cambia el nombre de una zona, edita un punto o una etiqueta. Columna de la derecha: en una zona, su mapa; en un punto, si sale en el mapa de la zona en que trabajas; en una etiqueta, si se muestra (ojo).'),
+    'Title of the visit.': (
+        'Títol de la visita.',
+        'Título de la visita.'),
+    'What the visit is and where it works.': (
+        'Què és la visita i on funciona.',
+        'Qué es la visita y dónde funciona.'),
+    "With a point selected: go to it and open Render Studio's preview from its eye (a 360° panorama). Set the sky and the light, then press Update point. Without a point: a quick visit at 1024 px.": (
+        'Amb un punt seleccionat: hi va i obre la vista prèvia de Render Studio des del seu ull (un panorama 360°). Ajusta el cel i la llum i prem Actualitza el punt. Sense punt: una visita ràpida a 1024 px.',
+        'Con un punto seleccionado: va a él y abre la vista previa de Render Studio desde su ojo (un panorama 360°). Ajusta el cielo y la luz y pulsa Actualizar punto. Sin punto: una visita rápida a 1024 px.'),
 }
 
 

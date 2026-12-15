@@ -24,7 +24,7 @@ MAP_COL = 1
 MAP_WIDTH = 30
 
 
-MAP_STATE = Qt.UserRole + 4            # what the map column says: "on", "off", "map", "nomap" or None (nothing to show)
+MAP_STATE = Qt.UserRole + 4            # what the map column says: "on", "off", "map", "nomap" (maps); "show", "hide" (a label's eye); None (nothing)
 
 
 class _Delegate(QStyledItemDelegate):
@@ -35,13 +35,13 @@ class _Delegate(QStyledItemDelegate):
         state = index.data(MAP_STATE)
         if state is None:
             return
-        dim = state in ("off", "nomap")
+        dim = state in ("off", "nomap", "hide")
         selected = bool(option.state & QStyle.State_Selected)
         r, size = option.rect, 16
         painter.save()
         if dim and selected:
             painter.setOpacity(0.45)
-        icons.icon("make_map" if state == "nomap" else "map").paint(
+        icons.icon({"nomap": "make_map", "show": "look", "hide": "look"}.get(state, "map")).paint(
             painter, QRect(r.x() + (r.width() - size) // 2, r.y() + (r.height() - size) // 2, size, size), Qt.AlignCenter,
             QIcon.Selected if selected else (QIcon.Disabled if dim else QIcon.Normal))
         painter.restore()
@@ -85,23 +85,31 @@ class ZoneTree(QTreeWidget):
         v = item.data(0, ID)
         return "" if v is None else str(v)
 
-    def zone_items(self) -> list:
+    def top_items(self) -> list:
         return [self.topLevelItem(i) for i in range(self.topLevelItemCount())]
 
+    def zone_items(self) -> list:
+        """The zones (not the group of labels nobody sees, which closes the tree)."""
+        return [z for z in self.top_items() if self.kind_of(z) == "zone"]
+
     def visible_rows(self) -> int:
-        n = 0
-        for z in self.zone_items():
-            n += 1 + (z.childCount() if z.isExpanded() else 0)
-        return n
+        def count(item) -> int:
+            return 1 + (sum(count(item.child(k)) for k in range(item.childCount())) if item.isExpanded() else 0)
+        return sum(count(z) for z in self.top_items())
 
     def item_for(self, kind: str, ident) -> object:
-        for z in self.zone_items():
-            if kind == "zone" and self.id_of(z) == ident:
-                return z
-            for k in range(z.childCount()):
-                c = z.child(k)
-                if kind == "point" and self.id_of(c) == ident:
-                    return c
+        def find(item):
+            if self.kind_of(item) == kind and self.id_of(item) == ident:
+                return item
+            for k in range(item.childCount()):
+                got = find(item.child(k))
+                if got is not None:
+                    return got
+            return None
+        for top in self.top_items():
+            got = find(top)
+            if got is not None:
+                return got
         return None
 
     def select_node(self, kind: str, ident) -> bool:
@@ -119,8 +127,8 @@ class ZoneTree(QTreeWidget):
         mime = QMimeData()
         if items:
             it = items[0]
-            if self.kind_of(it) == "zone" and not self.id_of(it):
-                return mime                                   # «No zone» is not a thing to move
+            if self.kind_of(it) not in ("zone", "point") or (self.kind_of(it) == "zone" and not self.id_of(it)):
+                return mime                                   # «No zone», a label or a group: not things to move
             mime.setData(MIME, QByteArray(f"{self.kind_of(it)}:{self.id_of(it)}".encode("utf-8")))
         return mime
 
@@ -137,6 +145,10 @@ class ZoneTree(QTreeWidget):
         item = self.itemAt(pos)
         zones = self.zone_items()
         if not zones:
+            return None
+        while item is not None and self.kind_of(item) == "label":        # a label hangs from its point: it is that point
+            item = item.parent()
+        if item is not None and (self.kind_of(item) == "unseen" or self.kind_of(item.parent() or item) == "unseen"):
             return None
         if item is None:
             item = zones[-1]

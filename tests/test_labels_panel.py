@@ -1,11 +1,13 @@
-"""The Labels card and its tool, off screen: a click on the model makes a label (one undo step), the list edits it."""
+"""Labels in the tree: a click on the model makes a label (one undo step), the tree shows it under the points that see it,
+its eye hides it from the page and from the 3D view, its edit window changes it."""
 import pytest
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QVector3D as V
 
-from fakes import FakeApp, make_deps
-from visita_virtual import labels as L, points as P
+from fakes import FakeApp, label_rows, make_deps
+from visita_virtual import flow, labels as L, points as P
 from visita_virtual.panel import VisitPanel
+from visita_virtual.zone_tree import MAP_COL, MAP_STATE
 
 
 @pytest.fixture()
@@ -16,6 +18,7 @@ def made(qapp, tmp_path):
     panel.settings.out_dir = str(tmp_path / "out")
     panel.settings.save = lambda: None
     panel.resize(260, 900)
+    panel.calls = calls
     return panel, app
 
 
@@ -28,10 +31,18 @@ def click(panel, app, face, group=None, world=(1.0, 2.0, 0.0)):
     panel.labels.tool.on_click(ctx)
 
 
-def test_card_is_after_points(made):
+def two_points_and_a_wall_label(panel, app):
+    P.add_point(app.history, app.scene, app.viewport.camera, (2, 3, 0), None, alt=1.6)
+    P.add_point(app.history, app.scene, app.viewport.camera, (6, 3, 0), None, alt=1.6)
+    L.add_label(app.history, app.scene, (4.0, 0.0, 1.5), (0, 1, 0), "Wall", "info")
+    panel._done()
+    panel.labels.count()
+
+
+def test_there_is_no_labels_card_any_more(made):
     panel, _ = made
-    assert panel.labels.card.title() == "Labels" and panel.labels.list.count() == 0
-    assert not panel.labels.remove_btn.isEnabled() and panel.labels.add.isEnabled()
+    assert not hasattr(panel.labels, "card") and not hasattr(panel.labels, "list")
+    assert panel.labels.add.isEnabled() and not panel.labels.add.isChecked()
 
 
 def test_click_on_a_painted_face_makes_a_material_label_in_one_step(made):
@@ -44,10 +55,9 @@ def test_click_on_a_painted_face_makes_a_material_label_in_one_step(made):
     assert len(app.history.undo_stack) == n + 1
     (a,) = L.labels(app.scene)
     assert (a["text"], a["icon"], a["pos"]) == ("Oak", "material", [1.0, 2.0, 0.0])
-    assert panel.labels.list.count() == 1 and panel.labels.text.toPlainText() == "Oak"
     app.history.undo()
     panel.refresh()
-    assert L.labels(app.scene) == [] and panel.labels.list.count() == 0
+    assert L.labels(app.scene) == []
 
 
 def test_a_face_without_material_starts_empty_with_info(made):
@@ -64,41 +74,114 @@ def test_a_click_in_the_void_makes_nothing(made):
     assert L.labels(app.scene) == [] and "nothing" in panel.message.text()
 
 
-def test_edit_text_icon_show_remove(made):
+def test_a_label_hangs_under_each_point_that_sees_it_and_not_under_the_zone(made):
     panel, app = made
-    click(panel, app, app.scene.groups[0].mesh.faces[1], world=(4.0, 0.0, 1.5))
-    lc = panel.labels
-    lc.text.setPlainText("Lime plaster")
-    lc.text.committed.emit()
-    lc.icon_box.setCurrentIndex(lc.icon_box.findData("door"))
-    lc.icon_box.activated.emit(lc.icon_box.currentIndex())
-    a = L.labels(app.scene)[0]
-    assert (a["text"], a["icon"]) == ("Lime plaster", "door")
-    assert [lc.icon_box.itemData(i) for i in range(lc.icon_box.count())] == list(L.ICONS)
-    lc.show_label()
-    assert (app.viewport.camera.target.x(), app.viewport.camera.target.z()) == pytest.approx((4.0, 1.5))
-    assert app.viewport.camera.distance <= 3.0
-    lc.remove_label()
-    assert L.labels(app.scene) == [] and not lc.remove_btn.isEnabled()
+    two_points_and_a_wall_label(panel, app)
+    tree = panel.tree
+    rows = label_rows(panel)
+    assert [(k, t) for k, _i, t in rows] == [("label", "Wall"), ("label", "Wall")]
+    assert [i.split("|")[0] for _k, i, _t in rows] == ["p1", "p2"]
+    for _k, ident, _t in rows:
+        item = tree.item_for("label", ident)
+        assert tree.kind_of(item.parent()) == "point"
+        assert not item.icon(0).isNull()
+    for z in tree.zone_items():
+        assert all(tree.kind_of(z.child(k)) == "point" for k in range(z.childCount()))
 
 
-def test_how_many_points_see_it_and_the_warning(made):
+def test_a_label_no_point_sees_goes_to_the_unseen_group(made):
     panel, app = made
-    lc = panel.labels
-    P.add_point(app.history, app.scene, app.viewport.camera, (2, 3, 0), None, alt=1.6)
-    P.add_point(app.history, app.scene, app.viewport.camera, (6, 3, 0), None, alt=1.6)
-    L.add_label(app.history, app.scene, (4.0, 0.0, 1.5), (0, 1, 0), "Wall", "info")
+    two_points_and_a_wall_label(panel, app)
     L.add_label(app.history, app.scene, (60.0, 60.0, 1.5), None, "Lost", "info")
     panel._done()
-    lc.count()
-    assert lc.list.item(0).text().endswith("·  2") and lc.list.item(1).text().endswith("·  0")
-    lc.list.setCurrentRow(1)
-    assert "Not seen from any point" in lc.info.text()
-    lc.list.setCurrentRow(0)
-    assert lc.info.text() == "Seen from 2 of 2 points."
+    panel.labels.count()
+    (top,) = [t for t in panel.tree.top_items() if panel.tree.kind_of(t) == "unseen"]
+    assert top.text(0) == "Not seen" and top.childCount() == 1 and top.child(0).text(0) == "Lost"
+    assert panel.tree.zone_items()                                    # the zones are still there
 
 
-def test_markers_draw(made):
+def test_the_eye_hides_a_label_in_one_undo_step_and_it_leaves_the_page(made):
+    panel, app = made
+    two_points_and_a_wall_label(panel, app)
+    n = len(app.history.undo_stack)
+    eye = panel.tree.item_for("label", "p1|e1")
+    assert eye.data(MAP_COL, MAP_STATE) == "show"
+    panel._map_clicked(eye, None)
+    assert len(app.history.undo_stack) == n + 1
+    assert L.is_visible(L.get(app.scene, "e1")) is False
+    assert [t for _k, _i, t in label_rows(panel)] == ["Wall", "Wall"]              # still listed, so it can be shown again
+    assert panel.tree.item_for("label", "p1|e1").data(MAP_COL, MAP_STATE) == "hide"
+    app.history.undo()
+    assert L.is_visible(L.get(app.scene, "e1"))
+
+
+def test_a_hidden_label_is_not_in_the_exported_page(made, tmp_path):
+    panel, app = made
+    two_points_and_a_wall_label(panel, app)
+    deps, calls = make_deps()
+    flow.generate(app, P.to_visit(app.scene), flow.Options(out_dir=tmp_path), deps=deps)
+    shown = next(c for c in calls.log if c[0] == "html")[1]
+    assert sum(len(p["tags"]) for p in shown["points"]) == 2
+    L.set_visible(app.history, app.scene, "e1", False)
+    deps, calls = make_deps()
+    flow.generate(app, P.to_visit(app.scene), flow.Options(out_dir=tmp_path), deps=deps)
+    hidden = next(c for c in calls.log if c[0] == "html")[1]
+    assert sum(len(p["tags"]) for p in hidden["points"]) == 0
+
+
+def test_set_visible_is_one_step_and_keeps_the_label_clean(made):
+    panel, app = made
+    L.add_label(app.history, app.scene, (4.0, 0.0, 1.5), None, "Wall", "info")
+    n = len(app.history.undo_stack)
+    assert L.set_visible(app.history, app.scene, "e1", False) and len(app.history.undo_stack) == n + 1
+    assert not L.set_visible(app.history, app.scene, "e1", False) and len(app.history.undo_stack) == n + 1
+    assert L.visible_labels(L.labels(app.scene)) == []
+    assert L.set_visible(app.history, app.scene, "e1", True)
+    assert "visible" not in L.get(app.scene, "e1")
+    assert not L.set_visible(app.history, app.scene, "nope", False)
+
+
+def test_edit_opens_the_window_and_ok_is_one_undo_step(made):
+    panel, app = made
+    two_points_and_a_wall_label(panel, app)
+    panel.tree.select_node("label", "p1|e1")
+    assert panel.edit_btn.isEnabled() and panel.look.isEnabled() and panel.remove.isEnabled()
+    seen = {}
+
+    def accept(dlg):
+        seen["title"] = dlg.windowTitle()
+        dlg.form.text.setPlainText("Lime plaster")
+        dlg.form.icon_box.setCurrentIndex(dlg.form.icon_box.findData("door"))
+        dlg.form.icon_box.activated.emit(dlg.form.icon_box.currentIndex())
+        return True
+
+    panel._exec = accept
+    n = len(app.history.undo_stack)
+    panel.edit_selected()
+    assert seen["title"] == "Edit label"
+    a = L.get(app.scene, "e1")
+    assert (a["text"], a["icon"]) == ("Lime plaster", "door") and len(app.history.undo_stack) == n + 1
+    panel._exec = lambda dlg: False                                    # cancel: nothing changes
+    panel.edit_selected()
+    assert len(app.history.undo_stack) == n + 1
+
+
+def test_double_click_edits_and_look_and_remove_work_on_a_label(made):
+    panel, app = made
+    two_points_and_a_wall_label(panel, app)
+    item = panel.tree.item_for("label", "p2|e1")
+    opened = []
+    panel._exec = lambda dlg: opened.append(dlg.windowTitle()) or False
+    panel._double_clicked(item, 0)
+    assert opened == ["Edit label"]
+    panel.tree.select_node("label", "p2|e1")
+    panel.look_selected()
+    assert (app.viewport.camera.target.x(), app.viewport.camera.target.z()) == pytest.approx((4.0, 1.5))
+    panel.remove_selected()
+    assert L.labels(app.scene) == [] and label_rows(panel) == []
+
+
+def test_markers_draw_only_the_visible_labels(made):
     panel, app = made
     L.add_label(app.history, app.scene, (4.0, 0.0, 1.5), None, "Wall", "star")
     panel._done()
@@ -106,10 +189,16 @@ def test_markers_draw(made):
     img = QImage(200, 200, QImage.Format_ARGB32)
     p = QPainter(img)
     panel.show()
+    drawn = []
+    app.world_to_pixels = lambda pts: (drawn.append(len(pts)) or [10.0] * len(pts), [10.0] * len(pts), [True] * len(pts))
+    panel.labels._draw_markers(app.viewport, p)
+    L.set_visible(app.history, app.scene, "e1", False)
     panel.labels._draw_markers(app.viewport, p)
     p.end()
+    assert drawn == [1]
 
 
-def test_the_card_fits_the_narrow_tray(made):
+def test_the_toolbar_fits_the_narrow_tray(made):
     panel, _ = made
-    assert panel.labels.card.minimumSizeHint().width() <= 226
+    panel.resize(240, 760)
+    assert panel.zones_card.minimumSizeHint().width() <= 226

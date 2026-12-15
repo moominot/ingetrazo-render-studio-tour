@@ -193,3 +193,163 @@ class ZoneDialog(QDialog):
 
     def values(self) -> dict:
         return dict(name=self.name_edit.text().strip() or None, color=self.color)
+
+
+class LabelDialog(QDialog):
+    """The edit window of a label: text (a little HTML works), icon, pictures. Nothing is stored until OK, and OK is ONE undo step
+    (``values()`` is what :func:`labels.set_label` takes: a field left ``None`` is not touched)."""
+
+    def __init__(self, panel, label: dict) -> None:
+        super().__init__(panel.window() or panel)
+        from . import labels as L
+        from .label_editor import LabelForm
+        self.panel = panel
+        self.setWindowTitle(tr("Edit label"))
+        self.setStyleSheet(flat_style())
+        self.setMinimumWidth(300)
+        self._text = self._icon = self._images = None
+        lay = QVBoxLayout(self)
+        self.form = LabelForm(rows=5)
+        self.form.media_source = lambda: L.media(panel.scene)
+        self.form.failed.connect(lambda m: panel.say(m, warn=True))
+        self.form.set_values(label["text"], label["icon"], label.get("images") or ())
+        self.form.changed.connect(self._changed)
+        lay.addWidget(self.form)
+        lay.addWidget(_buttons(self))
+        wheel_guard.watch(self)
+
+    def _changed(self, text, icon, images) -> None:
+        if text is not None:
+            self._text = text
+        if icon is not None:
+            self._icon = icon
+        if images is not None:
+            self._images = images
+
+    def values(self) -> dict:
+        self.form._commit_text()
+        return dict(text=self._text, icon=self._icon, images=self._images)
+
+
+class VisitDialog(QDialog):
+    """The subtitle and the text of the whole visit."""
+
+    def __init__(self, panel) -> None:
+        super().__init__(panel.window() or panel)
+        d = P.visit_data(panel.scene)
+        self.setWindowTitle(tr("Text of the visit"))
+        self.setStyleSheet(flat_style())
+        self.setMinimumWidth(300)
+        lay = QVBoxLayout(self)
+        form = QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.WrapLongRows)
+        self.subtitle_edit = QLineEdit(str(d.get("subtitle") or ""))
+        form.addRow(tr("Subtitle"), self.subtitle_edit)
+        self.info_edit = QPlainTextEdit(str(d.get("info") or ""))
+        self.info_edit.setFixedHeight(90)
+        self.info_edit.setPlaceholderText(tr("Text of the project"))
+        form.addRow(self.info_edit)
+        lay.addLayout(form)
+        lay.addWidget(_buttons(self))
+        wheel_guard.watch(self)
+
+    def values(self) -> dict:
+        return dict(subtitle=self.subtitle_edit.text(), info=self.info_edit.toPlainText())
+
+
+class MapPointsDialog(QDialog):
+    """Which points a map shows, by hand: the points by zone with the map icon on or off, as in the tree. A click on a point's icon
+    turns it on or off; on a zone's, all its points. Nothing is stored until OK (ONE undo step)."""
+
+    def __init__(self, panel, zone_id: str) -> None:
+        super().__init__(panel.window() or panel)
+        from .zone_tree import ID, KIND, MAP_COL, MAP_STATE, ZoneTree
+        self.panel, self.zone_id = panel, zone_id
+        scene = panel.scene
+        name = next((f.name for f in P.floors(scene) if f.id == zone_id), tr("No zone"))
+        self.setWindowTitle(tr("Map of «{name}»", name=name))
+        self.setStyleSheet(flat_style())
+        self.setMinimumWidth(280)
+        view = P.map_view(scene, zone_id)
+        self.shown = set(P.map_point_ids(scene, view)) if view is not None else set()
+        lay = QVBoxLayout(self)
+        self.tree = ZoneTree()
+        self.tree.setDragEnabled(False)
+        self.tree.setAcceptDrops(False)
+        self.tree.setMinimumHeight(180)
+        self.tree.setToolTip(tr("Click the map icon of a point to show it on this map or not; the one of a zone, for all its points."))
+        known = {f.id for f in P.floors(scene)}
+        by: dict = {}
+        for n, v in enumerate(P.point_views(scene), 1):
+            by.setdefault(P.floor_of(v) if P.floor_of(v) in known else "", []).append((n, v))
+        from PySide6.QtWidgets import QTreeWidgetItem
+        from .panel import _chip
+        heads = [(f.id, f.name, f.color) for f in P.floors(scene)] + ([("", tr("No zone"), "")] if by.get("") else [])
+        for fid, label, color in heads:
+            z = QTreeWidgetItem(self.tree)
+            z.setText(0, label)
+            z.setIcon(0, _chip(color, 14))
+            font = z.font(0)
+            font.setBold(True)
+            z.setFont(0, font)
+            z.setData(0, ID, fid)
+            z.setData(0, KIND, "zone")
+            for n, v in by.get(fid, []):
+                c = QTreeWidgetItem(z)
+                c.setText(0, f"{n}  {P.data_of(v).get('nom') or v.name}")
+                c.setData(0, ID, str(P.data_of(v).get("id")))
+                c.setData(0, KIND, "point")
+            z.setExpanded(True)
+        self.tree.map_clicked.connect(self._clicked)
+        lay.addWidget(self.tree)
+        lay.addWidget(_buttons(self))
+        self._paint()
+        wheel_guard.watch(self)
+
+    def _paint(self) -> None:
+        from .zone_tree import MAP_COL, MAP_STATE
+        for z in self.tree.zone_items():
+            kids = [z.child(k) for k in range(z.childCount())]
+            for c in kids:
+                c.setData(MAP_COL, MAP_STATE, "on" if self.tree.id_of(c) in self.shown else "off")
+            z.setData(MAP_COL, MAP_STATE, "on" if kids and all(self.tree.id_of(c) in self.shown for c in kids) else "off")
+        self.tree.viewport().update()
+
+    def _clicked(self, item, _pos) -> None:
+        if self.tree.kind_of(item) == "point":
+            self.toggle(self.tree.id_of(item))
+        else:
+            self.toggle_zone(self.tree.id_of(item))
+
+    def toggle(self, pid: str) -> None:
+        self.shown ^= {pid}
+        self._paint()
+
+    def toggle_zone(self, zid: str) -> None:
+        z = self.tree.item_for("zone", zid)
+        ids = {self.tree.id_of(z.child(k)) for k in range(z.childCount())}
+        self.shown = (self.shown - ids) if ids <= self.shown else (self.shown | ids)
+        self._paint()
+
+    def values(self) -> list:
+        """The ids the map will show, in the visit's order."""
+        return [P.data_of(v).get("id") for v in P.point_views(self.panel.scene) if P.data_of(v).get("id") in self.shown]
+
+
+class InfoDialog(QDialog):
+    """A small window that says one thing."""
+
+    def __init__(self, panel, title: str, text: str) -> None:
+        super().__init__(panel.window() or panel)
+        self.setWindowTitle(title)
+        self.setStyleSheet(flat_style())
+        self.setMinimumWidth(280)
+        lay = QVBoxLayout(self)
+        self.label = QLabel(text)
+        self.label.setWordWrap(True)
+        self.label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        lay.addWidget(self.label)
+        box = QDialogButtonBox(QDialogButtonBox.Ok)
+        box.button(QDialogButtonBox.Ok).setText(tr("OK"))
+        box.accepted.connect(self.accept)
+        lay.addWidget(box)

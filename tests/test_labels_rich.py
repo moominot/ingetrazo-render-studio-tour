@@ -8,10 +8,11 @@ from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QVector3D as V
 
 import house_model as H
-from fakes import FakeApp, make_deps
+from fakes import FakeApp, label_rows, make_deps
 
 H.qapp()
 from visita_virtual import flow, labels as L, links, points as P, rich_text as R  # noqa: E402
+from visita_virtual.dialogs import LabelDialog  # noqa: E402
 from visita_virtual.export import validate_manifest  # noqa: E402
 from visita_virtual.panel import VisitPanel  # noqa: E402
 
@@ -156,7 +157,8 @@ def test_a_click_opens_the_popover_and_writing_there_is_one_undo_step_each(made)
     assert not lc.popover.isVisible()
     a = L.get(app.scene, "e1")
     assert a["text"] == "<b>Lime</b> plaster\nthree coats" and len(app.history.undo_stack) == n + 1
-    assert lc.text.toPlainText() == a["text"] and lc.list.item(0).text().startswith("Lime plaster")     # the card follows
+    lc.count()
+    assert [t for k, _i, t in label_rows(panel) if k == "label"] == ["Lime plaster"]                  # the tree follows
     click(panel, app)
     lc.popover.form.icon_box.setCurrentIndex(lc.popover.form.icon_box.findData("door"))
     lc.popover.form.icon_box.activated.emit(lc.popover.form.icon_box.currentIndex())
@@ -168,29 +170,29 @@ def test_a_click_opens_the_popover_and_writing_there_is_one_undo_step_each(made)
     assert L.get(app.scene, "e1")["text"] == ""
 
 
-def test_the_list_changes_text_and_icon_any_time_with_undo(made):
+def test_the_edit_window_changes_text_and_icon_in_one_undo_step(made):
     panel, app = made
     lc = panel.labels
     click(panel, app)
     lc.popover.finish()
     n = len(app.history.undo_stack)
-    lc.text.setPlainText("one\ntwo")
-    lc.text.committed.emit()
-    lc.icon_box.setCurrentIndex(lc.icon_box.findData("plant"))
-    lc.icon_box.activated.emit(lc.icon_box.currentIndex())
-    assert len(app.history.undo_stack) == n + 2
-    assert (L.get(app.scene, "e1")["text"], L.get(app.scene, "e1")["icon"]) == ("one\ntwo", "plant")
-    assert lc.list.item(0).text() == "one"                # a row is one line
-    app.history.undo()
-    assert L.get(app.scene, "e1")["icon"] == "info" and L.get(app.scene, "e1")["text"] == "one\ntwo"
-    lc.text.committed.emit()                              # nothing changed: no step
+    dlg = LabelDialog(panel, L.get(app.scene, "e1"))
+    dlg.form.text.setPlainText("one\ntwo")
+    dlg.form.icon_box.setCurrentIndex(dlg.form.icon_box.findData("plant"))
+    dlg.form.icon_box.activated.emit(dlg.form.icon_box.currentIndex())
+    panel._exec = lambda d: True
+    lc._store("e1", **dlg.values())
     assert len(app.history.undo_stack) == n + 1
+    assert (L.get(app.scene, "e1")["text"], L.get(app.scene, "e1")["icon"]) == ("one\ntwo", "plant")
+    lc.count()
+    assert [t for k, _i, t in label_rows(panel) if k == "label"] == ["one"]            # a row is one line
+    app.history.undo()
+    assert L.get(app.scene, "e1")["icon"] == "info" and L.get(app.scene, "e1")["text"] == ""
 
 
 def test_formatting_buttons_preview_and_the_icons_are_seen(made):
     panel, app = made
-    form = panel.labels.form
-    form.set_editable(True)                               # (no label is selected here)
+    form = panel.labels.popover.form
     form.text.setPlainText("hello")
     c = form.text.textCursor()
     c.select(c.SelectionType.Document)
@@ -439,19 +441,24 @@ def test_adding_a_picture_in_the_popover_is_one_undo_step_and_keeps_the_text_lig
     assert "images" not in L.get(app.scene, "e1")
 
 
-def test_the_card_edits_the_description_and_removes_the_picture(made, qapp):
+def test_the_edit_window_edits_the_description_and_removes_the_picture(made, qapp):
     panel, app = made
     lc = panel.labels
     click(panel, app)
     lc.popover.finish()
-    lc.form.add_image(_photo(qapp))
-    assert len(lc.form._rows) == 1 and L.get(app.scene, "e1")["images"][0]["alt"] == ""
+    dlg = LabelDialog(panel, L.get(app.scene, "e1"))
+    assert dlg.form.add_image(_photo(qapp))
+    dlg.form._alt_changed(1, "Detail")
     n = len(app.history.undo_stack)
-    lc.form._alt_changed(1, "Detail")
-    assert L.get(app.scene, "e1")["images"][0]["alt"] == "Detail" and len(app.history.undo_stack) == n + 1
-    lc.form._remove_image(1)
+    assert L.get(app.scene, "e1").get("images") is None                       # nothing is kept until OK
+    lc._store("e1", **dlg.values())
+    assert len(app.history.undo_stack) == n + 1                               # OK: ONE undo step
+    assert L.get(app.scene, "e1")["images"][0]["alt"] == "Detail"
+    dlg = LabelDialog(panel, L.get(app.scene, "e1"))
+    assert len(dlg.form._rows) == 1
+    dlg.form._remove_image(1)
+    lc._store("e1", **dlg.values())
     assert "images" not in L.get(app.scene, "e1") and L.get(app.scene, "e1")["text"] == ""
-    assert lc.form._rows == []
 
 
 def test_pasting_a_picture_from_the_clipboard(made, qapp):

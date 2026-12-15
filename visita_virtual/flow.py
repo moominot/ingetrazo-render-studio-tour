@@ -206,7 +206,8 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
 
     # labels: the 3D anchors, as angles from each point that sees them
     tags = dict(visit.tags or {})
-    anchors = list(getattr(visit, "labels", None) or [])
+    from . import labels as _L
+    anchors = _L.visible_labels(list(getattr(visit, "labels", None) or []))      # a hidden label is not in the page
     if anchors:
         say(STAGES[0][1] + 0.1 * (STAGES[1][1] - STAGES[0][1]), "Placing the labels…")
         from . import labels as L

@@ -311,6 +311,12 @@ def _add_label(p, ink):                       # a label with a plus
     p.restore()
 
 
+def _preview(p, ink):                         # a frame with a horizon and a sun: the picture you will get
+    p.drawRoundedRect(QRectF(5, 9, 38, 30), 4, 4)
+    _line(p, (5, 29), (43, 29))
+    _dot(p, 32, 19, 3.0)
+
+
 def _t_info(p, ink):                          # «i» in a circle
     p.drawEllipse(QPointF(24, 24), 17, 17)
     _dot(p, 24, 15, 2.6)
@@ -368,7 +374,7 @@ _DRAW = {
     "remove": _remove, "light": _light, "update": _update,
     "generate": _generate, "cancel": _cancel, "open_file": _open_file,
     "make_map": _make_map, "floor": _floor, "add_zone": _add_zone, "edit": _edit,
-    "label": _label, "add_label": _add_label,
+    "label": _label, "add_label": _add_label, "preview": _preview,
     "tag_info": _t_info, "tag_material": _t_material, "tag_door": _t_door, "tag_window": _t_window,
     "tag_light": _t_light, "tag_plant": _t_plant, "tag_stairs": _t_stairs, "tag_star": _t_star,
 }

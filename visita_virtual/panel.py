@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QBrush, QColor, QDesktopServices, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
                                QScrollArea, QSizePolicy, QToolButton, QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -17,7 +17,8 @@ from .settings import SIZES, Settings
 from .texts import tr
 from .labels_panel import LabelsCard
 from .tool import AddPointTool
-from .dialogs import PointDialog, ZoneDialog
+from . import labels as L, rich_text as R
+from .dialogs import InfoDialog, MapPointsDialog, PointDialog, VisitDialog, ZoneDialog
 from .ui import Card, CentredButton, flat_style
 from .zone_tree import ID, KIND, MAP_COL, MAP_STATE, ZoneTree
 
@@ -144,9 +145,8 @@ class VisitPanel(QWidget):
         lay = QVBoxLayout(page)
         lay.setContentsMargins(6, 8, 6, 6)
         lay.setSpacing(6)
+        self.labels = LabelsCard(self)          # the labels: the tool, the marks, the eye (labels_panel.py)
         self._build_zones(lay)
-        self.labels = LabelsCard(self)          # the labels: the tool, the list, the marks (labels_panel.py)
-        lay.addWidget(self.labels.card)
         self._build_export(lay)
         lay.addStretch(1)
         root.addWidget(scroll, 1)
@@ -180,13 +180,15 @@ class VisitPanel(QWidget):
         self.message.setText(f'<span style="color:{_WARN}">{text}</span>' if warn else text)
 
     # ---- the cards ------------------------------------------------------------------------
-    def _tool_button(self, icon_key: str, tip: str, checkable: bool = False) -> QToolButton:
+    # ---- the cards ------------------------------------------------------------------------
+    def _tool_button(self, icon_key: str, tip: str, checkable: bool = False, big: bool = False) -> QToolButton:
+        """An icon-only button of the toolbars: ``big`` for the ones that matter most (new zone, point, label)."""
         b = QToolButton()
         b.setIcon(icons.icon(icon_key))
-        b.setIconSize(QSize(18, 18))
+        b.setIconSize(QSize(24, 24) if big else QSize(18, 18))
         b.setToolTip(tip)
         b.setCheckable(checkable)
-        b.setMinimumHeight(28)
+        b.setMinimumHeight(38 if big else 28)
         b.setStyleSheet("padding: 4px 2px;")           # five of them side by side in the narrow tray
         b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         return b
@@ -197,9 +199,10 @@ class VisitPanel(QWidget):
         self.tree = ZoneTree()
         self.tree.setMinimumHeight(96)
         self.tree.setToolTip(tr(
-            "The zones of the visit and their points, in the order of the page. Drag to reorder, or to move a point to "
-            "another zone. Double click: rename a zone, edit a point. Map column: on a zone, its map; on a point, whether "
-            "it shows on the map of the zone you work on."))
+            "The zones of the visit, their points and the labels each point sees, in the order of the page. Drag to "
+            "reorder, or to move a point to another zone. Double click: rename a zone, edit a point or a label. Right "
+            "column: on a zone, its map; on a point, whether it shows on the map of the zone you work on; on a label, "
+            "whether it is shown (eye)."))
         self.tree.currentItemChanged.connect(self._selected)
         self.tree.itemDoubleClicked.connect(self._double_clicked)
         self.tree.itemChanged.connect(self._renamed)
@@ -210,26 +213,44 @@ class VisitPanel(QWidget):
         self.tree.nudge.connect(self.move_in_order)
         self.tree.delete_pressed.connect(self.remove_selected)
         box.addWidget(self.tree)
+        # the main buttons, big: new zone, new point, new label
+        main = QHBoxLayout()
+        main.setContentsMargins(0, 0, 0, 0)
+        main.setSpacing(4)
+        self.zone_add = self._tool_button("add_zone", tr("Add a zone to the visit (a folder in the Scenes tab)."), big=True)
+        self.zone_add.clicked.connect(lambda _c=False: self.add_floor())
+        self.add = self._tool_button("add_point", tr(
+            "Add a point to the selected zone: click the floor of the model, drag to say where it looks."),
+            checkable=True, big=True)
+        self.add.clicked.connect(lambda on: self.start_tool() if on else self.stop_tool())
+        self.labels.add.setIconSize(QSize(24, 24))
+        self.labels.add.setMinimumHeight(38)
+        for b in (self.zone_add, self.add, self.labels.add):
+            main.addWidget(b)
+        box.addLayout(main)
+        # the others, smaller; «Update point» only when a point is selected
         bar = QHBoxLayout()
         bar.setContentsMargins(0, 0, 0, 0)
         bar.setSpacing(4)
-        self.zone_add = self._tool_button("add_zone", tr("Add a zone to the visit (a folder in the Scenes tab)."))
-        self.zone_add.clicked.connect(lambda _c=False: self.add_floor())
+        self.update_btn = self._tool_button("update", tr(
+            "The point takes the 3D view as it is now, like «Update scene» in the Scenes tab: where you stand and look (the "
+            "eye and the direction), the layers, style, shadows and Render Studio settings. It stays a 360° panorama."))
+        self.update_btn.clicked.connect(lambda _c=False: self.update_here())
         self.edit_btn = self._tool_button("edit", tr(
-            "Edit the selected point (name, zone, eye height, text, links, doors) or zone (name, colour)."))
+            "Edit the selected point (name, zone, eye height, text, links, doors), zone (name, colour) or label (text, "
+            "icon, pictures)."))
         self.edit_btn.clicked.connect(lambda _c=False: self.edit_selected())
         self.look = self._tool_button("move", tr(
-            "The 3D view goes to the eye of the selected point, or to the map of the selected zone."))
+            "The 3D view goes to the eye of the selected point, to the map of the selected zone or to the selected label."))
         self.look.clicked.connect(lambda _c=False: self.look_selected())
-        self.remove = self._tool_button("remove", tr(
-            "Delete the selected point and its scene, or the selected zone (its scenes stay, without a zone). "
-            "Undo brings it back."))
-        self.remove.clicked.connect(lambda _c=False: self.remove_selected())
         self.show_pts = self._tool_button("look", tr(
             "Show the points in the 3D view (they hide by themselves when this tab is not the one in front)."), True)
         self.show_pts.setChecked(bool(self.settings.show_markers))
         self.show_pts.toggled.connect(self._show_points_toggled)
-        for b in (self.zone_add, self.edit_btn, self.look, self.remove, self.show_pts):
+        self.remove = self._tool_button("remove", tr(
+            "Delete the selected point and its scene, label, or zone (its scenes stay, without a zone). Undo brings it back."))
+        self.remove.clicked.connect(lambda _c=False: self.remove_selected())
+        for b in (self.update_btn, self.edit_btn, self.look, self.show_pts, self.remove):
             bar.addWidget(b)
         box.addLayout(bar)
         self.rs_note = _caption(tr("Render Studio is not here: the points are made without its settings (sky, "
@@ -240,45 +261,53 @@ class VisitPanel(QWidget):
     def _build_export(self, lay) -> None:
         card = self.export_card = Card(tr("Export"), "export", icon="export", kind="column")
         box = card.body_layout
-        host = QWidget()
-        form = QFormLayout(host)
-        form.setContentsMargins(0, 0, 0, 0)
-        form.setRowWrapPolicy(QFormLayout.WrapLongRows)
+
+        def line(*widgets):
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(4)
+            for w, stretch in widgets:
+                row.addWidget(w, stretch)
+            box.addLayout(row)
+
+        def side(icon_key, tip):
+            b = QToolButton()
+            b.setFixedSize(28, 28)
+            b.setIcon(icons.icon(icon_key))
+            b.setIconSize(QSize(18, 18))
+            b.setToolTip(tip)
+            return b
+
         self.title_edit = QLineEdit()
+        self.title_edit.setPlaceholderText(tr("Title"))
+        self.title_edit.setToolTip(tr("Title of the visit."))
         self.title_edit.editingFinished.connect(lambda: self._commit_visit("title", self.title_edit.text()))
-        form.addRow(tr("Title"), self.title_edit)
-        self.subtitle_edit = QLineEdit()
-        self.subtitle_edit.editingFinished.connect(lambda: self._commit_visit("subtitle", self.subtitle_edit.text()))
-        form.addRow(tr("Subtitle"), self.subtitle_edit)
-        self.info_edit = CommitText()
-        self.info_edit.setFixedHeight(54)
-        self.info_edit.setPlaceholderText(tr("Text of the project"))
-        self.info_edit.committed.connect(lambda: self._commit_visit("info", self.info_edit.toPlainText()))
-        form.addRow(self.info_edit)
+        self.details_btn = side("edit", tr("Subtitle and text of the visit."))
+        self.details_btn.clicked.connect(lambda _c=False: self.edit_visit_dialog())
+        line((self.title_edit, 1), (self.details_btn, 0))
         self.theme_combo = _narrow(QComboBox())
         for key, label in THEME_ITEMS:
             self.theme_combo.addItem(tr(label), key)
+        self.theme_combo.setToolTip(tr("Theme"))
         self.theme_combo.currentIndexChanged.connect(self._theme_changed)
-        form.addRow(tr("Theme"), self.theme_combo)
-        self.css_button = _button(tr("CSS file…"), "open_file", tr("Your own style sheet, added after the theme."))
-        self.css_button.clicked.connect(lambda _c=False: self._choose_css())
-        form.addRow(self.css_button)
-
         self.size_combo = _narrow(QComboBox())
         for s in SIZES:
             self.size_combo.addItem(tr("{n} (preview)", n=s) if s == 1024 else str(s), s)
         self.size_combo.setToolTip(tr("Width of each panorama in pixels. 1024 is a quick preview."))
         self.size_combo.currentIndexChanged.connect(
             lambda _i: self._commit_visit("size", self.size_combo.currentData()))
-        form.addRow(tr("Resolution"), self.size_combo)
+        line((self.theme_combo, 1), (self.size_combo, 1))
+        self.css_button = _button(tr("CSS file…"), "open_file", tr("Your own style sheet, added after the theme."))
+        self.css_button.clicked.connect(lambda _c=False: self._choose_css())
+        box.addWidget(self.css_button)
         self.file_edit = QLineEdit()
         self.file_edit.setToolTip(tr("Name of the HTML file."))
         self.file_edit.editingFinished.connect(lambda: self._commit_visit("file_name", self.file_edit.text()))
-        form.addRow(tr("File"), self.file_edit)
-        box.addWidget(host)
-        self.folder_button = _button(tr("Folder…"), "open_file", tr("Where the visit is written."))
+        self.folder_button = side("open_file", tr("Where the visit is written."))
         self.folder_button.clicked.connect(lambda _c=False: self._choose_folder())
-        box.addWidget(self.folder_button)
+        self.info_btn = side("tag_info", tr("What the visit is and where it works."))
+        self.info_btn.clicked.connect(lambda _c=False: self.show_info())
+        line((self.file_edit, 1), (self.folder_button, 0), (self.info_btn, 0))
         lay.addWidget(card)
 
     def _build_foot(self, root) -> None:
@@ -286,25 +315,17 @@ class VisitPanel(QWidget):
         grid = QGridLayout(foot)
         grid.setContentsMargins(6, 4, 6, 2)
         grid.setSpacing(4)
-        self.edit_light = _button(tr("Edit light"), "light", tr(
-            "Go to the point and open Render Studio's preview from its eye. Set the sky and the light, then press "
-            "Update point."))
-        self.edit_light.clicked.connect(lambda _c=False: self.edit_light_here())
-        self.update_btn = _button(tr("Update point"), "update", tr(
-            "The point takes the 3D view as it is now, like «Update scene» in the Scenes tab: where you stand and look (the eye and the direction), the layers, style, shadows and Render Studio settings. It stays a 360° panorama."))
-        self.update_btn.clicked.connect(lambda _c=False: self.update_here())
-        self.add = _button(tr("Add point"), "add_point", tr("Click the floor of the model to put a point."),
-                           checkable=True, height=42, icon=22)
-        self.add.clicked.connect(lambda on: self.start_tool() if on else self.stop_tool())
+        self.preview_btn = _button(tr("Preview"), "preview", tr(
+            "With a point selected: go to it and open Render Studio's preview from its eye (a 360° panorama). Set the sky and "
+            "the light, then press Update point. Without a point: a quick visit at 1024 px."), height=42, icon=22)
+        self.preview_btn.clicked.connect(lambda _c=False: self.preview_clicked())
         self.generate = _button(tr("Generate"), "generate", tr("Make the panoramas and the HTML page."),
                                 height=42, icon=22)
         self.generate.clicked.connect(lambda _c=False: self.generate_clicked())
-        for b in (self.edit_light, self.update_btn, self.add, self.generate):
+        for b in (self.preview_btn, self.generate):
             b.setStyleSheet("padding: 4px 2px;")       # the two columns of the narrow tray need every pixel
-        grid.addWidget(self.edit_light, 0, 0)
-        grid.addWidget(self.update_btn, 0, 1)
-        grid.addWidget(self.add, 1, 0)
-        grid.addWidget(self.generate, 1, 1)
+        grid.addWidget(self.preview_btn, 0, 0)
+        grid.addWidget(self.generate, 0, 1)
         root.addWidget(foot)
         self.progress = ClickBar()
         self.progress.clicked.connect(self._show_modal)
@@ -327,8 +348,9 @@ class VisitPanel(QWidget):
 
     # ---- refreshing -----------------------------------------------------------------------
     def _tree_rows(self, scene) -> list:
-        """``[(kind, id, label, colour, n points, n maps)]``: each zone followed by its points, in the visit's order; the
-        implicit «No zone» last, when a point has none."""
+        """``[(kind, id, label, colour, n points, n maps, extra)]``: each zone followed by its points, each point followed by the
+        labels that see it (id ``point|label``); the implicit «No zone» last, when a point has none; and last the group of the
+        labels no point sees (once that is known)."""
         zones = P.floors(scene)
         known = {f.id for f in zones}
         by: dict = {}
@@ -336,16 +358,31 @@ class VisitPanel(QWidget):
             by.setdefault(P.floor_of(v) if P.floor_of(v) in known else "", []).append((n, v))
         maps = P.map_views(scene)
         heads = [(f.id, f.name, f.color) for f in zones] + ([("", tr("No zone"), "")] if by.get("") else [])
+        data = {a["id"]: a for a in L.labels(scene)}
+        seen = self.labels.seen_by()
+
+        def label_row(prefix, lid):
+            a = data[lid]
+            return ("label", f"{prefix}|{lid}", R.first_line(a["text"]) or tr("(no text)"), "", 0, 0,
+                    (a["icon"], L.is_visible(a)))
+
         rows = []
         for fid, name, color in heads:
             mine = by.get(fid, [])
-            rows.append(("zone", fid, name, color, len(mine), sum(1 for m in maps if P.floor_of(m) == fid)))
+            rows.append(("zone", fid, name, color, len(mine), sum(1 for m in maps if P.floor_of(m) == fid), None))
             for n, v in mine:
-                rows.append(("point", str(P.data_of(v).get("id")), f"{n}  {P.data_of(v).get('nom') or v.name}", color, 0, 0))
+                pid = str(P.data_of(v).get("id"))
+                rows.append(("point", pid, f"{n}  {P.data_of(v).get('nom') or v.name}", color, 0, 0, None))
+                rows += [label_row(pid, lid) for lid in seen.get(pid, []) if lid in data]
+        lost = [lid for lid in self.labels.unseen() if lid in data]
+        if lost:
+            rows.append(("unseen", "", tr("Not seen"), "", len(lost), 0, None))
+            rows += [label_row("", lid) for lid in lost]
         return rows
 
     def _sel(self) -> tuple:
-        """What the tree has selected: ``("point", id)``, ``("zone", id)`` (id ``""``: the implicit «No zone») or ``(None, None)``."""
+        """What the tree has selected: ``("point", id)``, ``("zone", id)`` (id ``""``: the implicit «No zone»),
+        ``("label", "point|label")``, ``("unseen", "")`` or ``(None, None)``."""
         item = self.tree.currentItem()
         if item is None:
             return (None, None)
@@ -356,7 +393,11 @@ class VisitPanel(QWidget):
         return ident if kind == "point" else None
 
     def _zone_of_item(self, item) -> str:
-        return self.tree.id_of(item) if self.tree.kind_of(item) == "zone" else self.tree.id_of(item.parent())
+        """The zone a row belongs to (a point's labels belong to its zone's; the group of unseen labels to none: the zone you
+        were working on stays)."""
+        while item is not None and self.tree.kind_of(item) != "zone":
+            item = item.parent()
+        return self.tree.id_of(item) if item is not None else self._floor
 
     def _current_view(self):
         pid = self.current_id()
@@ -375,17 +416,17 @@ class VisitPanel(QWidget):
             if rows != self._rows:
                 self._fill_tree(rows, want)
             self._rows = rows
-            kind, ident = self._sel()
+            kind, _ident = self._sel()
             if kind is not None:
-                self._floor = ident if kind == "zone" else self.tree.id_of(self.tree.currentItem().parent())
+                self._floor = self._zone_of_item(self.tree.currentItem())
             self._warn_lost(views)
             self._paint_map_column()
-            self.labels.refresh()
             self._refresh_export(scene)
             self.rs_note.setVisible(not self._render_studio_here())
             self._enable()
         finally:
             self._loading = False
+        self.labels.refresh()                 # who sees what is worked out again when something it depends on changed
 
     def _fill_tree(self, rows, want) -> None:
         tree = self.tree
@@ -393,10 +434,10 @@ class VisitPanel(QWidget):
         keep = bar.value()
         tree.blockSignals(True)
         tree.clear()
-        zone = None
-        for kind, ident, label, color, n_pts, n_maps in rows:
+        zone = point = group = None
+        for kind, ident, label, color, n_pts, n_maps, extra in rows:
             if kind == "zone":
-                item = QTreeWidgetItem(tree)
+                item = zone = QTreeWidgetItem(tree)
                 flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
                 if ident:
                     flags |= Qt.ItemIsEditable | Qt.ItemIsDragEnabled
@@ -407,19 +448,37 @@ class VisitPanel(QWidget):
                 item.setIcon(0, _chip(color, 14))
                 item.setToolTip(0, f"{label}\n" + _count(n_pts, "{n} point", "{n} points") + " · "
                                 + _count(n_maps, "{n} map", "{n} maps"))
-                zone = item
-            else:
-                item = QTreeWidgetItem(zone)
+            elif kind == "point":
+                item = point = QTreeWidgetItem(zone)
                 item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsDragEnabled)
                 item.setToolTip(0, label)
+            elif kind == "unseen":
+                item = group = QTreeWidgetItem(tree)
+                point = None
+                item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+                font = item.font(0)
+                font.setBold(True)
+                item.setFont(0, font)
+                item.setForeground(0, QBrush(QColor(_WARN)))
+                item.setToolTip(0, tr("Not seen from any point: it will not appear in the visit. Move it, or add a point that sees it."))
+            else:                                                      # a label: under its point, or in the unseen group
+                item = QTreeWidgetItem(point if ident.split("|", 1)[0] else group)
+                item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+                icon_key, visible = extra
+                item.setIcon(0, icons.icon("tag_" + icon_key))
+                item.setToolTip(0, label)
+                if not visible:
+                    item.setForeground(0, QBrush(self.palette().color(QPalette.Disabled, QPalette.Text)))
             item.setText(0, label)
             item.setData(0, ID, ident)
             item.setData(0, KIND, kind)
-        for z in tree.zone_items():
-            z.setExpanded(tree.id_of(z) not in self._folded)
+        for top in tree.top_items():
+            top.setExpanded(tree.id_of(top) not in self._folded)
+            for k in range(top.childCount()):
+                top.child(k).setExpanded(f"{tree.id_of(top.child(k))}" not in self._folded)
         pick = tree.item_for(*want) if want[0] else None
         if pick is None:
-            pick = tree.item_for("zone", self._floor) or (tree.zone_items()[0] if tree.zone_items() else None)
+            pick = tree.item_for("zone", self._floor) or (tree.top_items()[0] if tree.top_items() else None)
         if pick is not None:
             tree.setCurrentItem(pick)
         tree.blockSignals(False)
@@ -429,7 +488,7 @@ class VisitPanel(QWidget):
     def _fit_tree(self) -> None:
         row = self.tree.sizeHintForRow(0)
         row = row if row > 0 else 24
-        self.tree.setFixedHeight(max(4, min(self.tree.visible_rows(), 11)) * row + 8)
+        self.tree.setFixedHeight(max(4, min(self.tree.visible_rows(), 12)) * row + 8)
 
     def _expanded(self, item, opened: bool) -> None:
         if self._loading:
@@ -439,22 +498,35 @@ class VisitPanel(QWidget):
         self._fit_tree()
 
     def _paint_map_column(self) -> None:
-        """The map column: a zone's button (lit when it has a map) and, on each point, whether it shows on the map of the zone
-        you work on (lit) or not (dim). One icon, two states; the same icon for both, so it reads at a glance."""
+        """The map column. A zone: its map button (lit when it has a map). A point: whether it shows on the map of the zone you work
+        on (lit) or not (dim). A label: its eye, open or dim."""
         scene = self.scene
         tree = self.tree
         cur = P.map_view(scene, self._floor)
         shown = set(P.map_point_ids(scene, cur)) if cur is not None else set()
         zone_name = next((f.name for f in P.floors(scene) if f.id == self._floor), tr("No zone"))
+        visible = {a["id"]: L.is_visible(a) for a in L.labels(scene)}
         tree.blockSignals(True)
-        for z in tree.zone_items():
-            zid = tree.id_of(z)
+
+        def label_state(item):
+            lid = tree.id_of(item).split("|", 1)[1]
+            on = visible.get(lid, True)
+            item.setData(MAP_COL, MAP_STATE, "show" if on else "hide")
+            item.setToolTip(MAP_COL, tr("Shown in the 3D view and in the page: click to hide it.") if on
+                            else tr("Hidden: click to show it."))
+
+        for top in tree.top_items():
+            if tree.kind_of(top) == "unseen":
+                for k in range(top.childCount()):
+                    label_state(top.child(k))
+                continue
+            zid = tree.id_of(top)
             has = P.map_view(scene, zid) is not None
-            z.setData(MAP_COL, MAP_STATE, "map" if has else "nomap")
-            z.setToolTip(MAP_COL, tr("Map of the zone: click to show it, make it or choose another scene.") if has
-                         else tr("This zone has no map yet: click to make one or choose a scene."))
-            for k in range(z.childCount()):
-                c = z.child(k)
+            top.setData(MAP_COL, MAP_STATE, "map" if has else "nomap")
+            top.setToolTip(MAP_COL, tr("Map of the zone: click to show it, make it or choose another scene.") if has
+                           else tr("This zone has no map yet: click to make one or choose a scene."))
+            for k in range(top.childCount()):
+                c = top.child(k)
                 pid = tree.id_of(c)
                 if cur is None:
                     c.setData(MAP_COL, MAP_STATE, None)
@@ -464,6 +536,8 @@ class VisitPanel(QWidget):
                     c.setData(MAP_COL, MAP_STATE, "on" if on else "off")
                     c.setToolTip(MAP_COL, (tr("On the map of «{name}»: click to hide it.", name=zone_name) if on
                                            else tr("Not on the map of «{name}»: click to show it.", name=zone_name)))
+                for j in range(c.childCount()):
+                    label_state(c.child(j))
         tree.blockSignals(False)
         tree.viewport().update()
 
@@ -477,14 +551,10 @@ class VisitPanel(QWidget):
 
     def _refresh_export(self, scene) -> None:
         d = P.visit_data(scene)
-        for edit, key in ((self.title_edit, "title"), (self.subtitle_edit, "subtitle"),
-                          (self.file_edit, "file_name")):
+        for edit, key in ((self.title_edit, "title"), (self.file_edit, "file_name")):
             value = str(d.get(key) or ("visita.html" if key == "file_name" else ""))
             if edit.text() != value and not edit.hasFocus():
                 edit.setText(value)
-        info = str(d.get("info") or "")
-        if self.info_edit.toPlainText() != info and not self.info_edit.hasFocus():
-            self.info_edit.setPlainText(info)
         i = self.theme_combo.findData(d.get("theme", "clar"))
         self.theme_combo.blockSignals(True)
         self.theme_combo.setCurrentIndex(max(0, i))
@@ -496,7 +566,7 @@ class VisitPanel(QWidget):
         self.size_combo.setCurrentIndex(max(0, j))
         self.size_combo.blockSignals(False)
         folder = Path(self.settings.out_dir).name if self.settings.out_dir else ""
-        self.folder_button.setText(folder or tr("Folder…"))
+        self.folder_button.setToolTip(tr("Where the visit is written.") + (f"\n{folder}" if folder else ""))
 
     def _enable(self) -> None:
         busy = self._worker is not None
@@ -504,14 +574,16 @@ class VisitPanel(QWidget):
         kind, ident = self._sel()
         point = kind == "point" and not busy
         zone = kind == "zone" and bool(ident) and not busy
-        for b in (self.edit_light, self.update_btn):
-            b.setEnabled(point)
-        self.edit_btn.setEnabled(point or zone)
-        self.remove.setEnabled(point or zone)
-        self.look.setEnabled(point or (kind == "zone" and not busy and P.map_view(self.scene, ident) is not None))
+        label = kind == "label" and not busy
+        self.update_btn.setVisible(kind == "point")           # «Update point» is there only when a point is selected
+        self.update_btn.setEnabled(point)
+        self.edit_btn.setEnabled(point or zone or label)
+        self.remove.setEnabled(point or zone or label)
+        self.look.setEnabled(point or label or (kind == "zone" and not busy and P.map_view(self.scene, ident) is not None))
         self.zone_add.setEnabled(not busy)
         self.add.setEnabled(not busy)
         self.labels.enable()
+        self.preview_btn.setEnabled(not busy)
         self.generate.setEnabled(True)
         self.generate.setText(tr("Cancel") if busy else tr("Generate"))
         self.generate.setIcon(icons.icon("cancel" if busy else "generate"))
@@ -541,9 +613,12 @@ class VisitPanel(QWidget):
     def _double_clicked(self, item, column) -> None:
         if column != 0 or self._loading:
             return
-        if self.tree.kind_of(item) == "point":
+        kind = self.tree.kind_of(item)
+        if kind == "point":
             self.edit_point_dialog(self.tree.id_of(item))
-        elif self.tree.id_of(item):
+        elif kind == "label":
+            self.labels.edit_label(self.tree.id_of(item).split("|", 1)[1])
+        elif kind == "zone" and self.tree.id_of(item):
             self.tree.editItem(item, 0)
 
     def _renamed(self, item, column) -> None:
@@ -596,6 +671,8 @@ class VisitPanel(QWidget):
             self.edit_point_dialog(ident)
         elif kind == "zone" and ident:
             self.edit_zone_dialog(ident)
+        elif kind == "label":
+            self.labels.edit_label(ident.split("|", 1)[1])
 
     def look_selected(self) -> None:
         kind, ident = self._sel()
@@ -603,6 +680,8 @@ class VisitPanel(QWidget):
             self.look_from_here()
         elif kind == "zone":
             self.show_zone_map(ident)
+        elif kind == "label":
+            self.labels.show_label(ident.split("|", 1)[1])
 
     def remove_selected(self) -> None:
         kind, ident = self._sel()
@@ -610,6 +689,8 @@ class VisitPanel(QWidget):
             self.remove_point()
         elif kind == "zone" and ident:
             self.remove_floor()
+        elif kind == "label":
+            self.labels.remove_label(ident.split("|", 1)[1])
 
     def _exec(self, dialog) -> bool:
         return dialog.exec() == QDialog.Accepted
@@ -751,9 +832,12 @@ class VisitPanel(QWidget):
         """A click in the map column: on a zone, its map menu; on a point, on/off on the map of the zone you work on."""
         if self._worker is not None:
             return
-        if self.tree.kind_of(item) == "zone":
+        kind = self.tree.kind_of(item)
+        if kind == "zone":
             self._run_menu(self._zone_map_menu(self.tree.id_of(item)), global_pos)
-        else:
+        elif kind == "label":
+            self.labels.toggle_visible(self.tree.id_of(item).split("|", 1)[1])
+        elif kind == "point":
             self.toggle_point_on_map(self.tree.id_of(item))
 
     def _run_menu(self, menu, global_pos) -> None:
@@ -778,7 +862,7 @@ class VisitPanel(QWidget):
         make.setToolTip(tr("A scene seen from above in isometric, with the model cut at the eye height of the zone."))
         make.triggered.connect(lambda _c=False: self.make_zone_map(zid))
         sub = menu.addMenu(icons.icon("map"), tr("Use scene"))
-        names = [v.name for v in self.scene.saved_views if not P.is_point(v) and not P.is_map(v)]
+        names = [v.name for v in self.scene.saved_views if not P.is_point(v)]     # any scene that is not a visit point
         sub.setEnabled(bool(names))
         for name in names:
             sub.addAction(name).triggered.connect(lambda _c=False, n=name: self.use_scene_as_map(zid, n))
@@ -788,6 +872,8 @@ class VisitPanel(QWidget):
             allp.triggered.connect(lambda _c=False: self.map_points_preset(zid, True))
             own = menu.addAction(icons.icon("floor"), tr("Map: only this zone's"))
             own.triggered.connect(lambda _c=False: self.map_points_preset(zid, False))
+            manual = menu.addAction(icons.icon("edit"), tr("Manual…"))
+            manual.triggered.connect(lambda _c=False: self.map_manual_dialog(zid))
             unset = menu.addAction(icons.icon("remove"), tr("Not a map any more"))
             unset.triggered.connect(lambda _c=False: self.unset_zone_map(zid))
         return menu
@@ -817,6 +903,15 @@ class VisitPanel(QWidget):
     def unset_zone_map(self, zid: str) -> None:
         view = P.map_view(self.scene, zid)
         if view is not None and P.unset_map(self.history, self.scene, view):
+            self._done()
+
+    def map_manual_dialog(self, zid: str) -> None:
+        """Choose by hand which points the map of the zone shows (one undo step when accepted)."""
+        view = P.map_view(self.scene, zid)
+        if view is None:
+            return
+        dlg = MapPointsDialog(self, zid)
+        if self._exec(dlg) and P.set_map_points(self.history, self.scene, view, dlg.values()):
             self._done()
 
     def map_points_preset(self, zid: str, everyone: bool) -> None:
@@ -852,6 +947,33 @@ class VisitPanel(QWidget):
                 self.file_edit.setText(value)
             self.app.viewport.update()
 
+    def edit_visit_dialog(self) -> None:
+        """Subtitle and text of the visit, in a window (one undo step)."""
+        dlg = VisitDialog(self)
+        if self._exec(dlg):
+            self.apply_visit_details(dlg.values())
+
+    def apply_visit_details(self, values: dict) -> None:
+        if P.set_visit(self.history, self.scene, **values):
+            self.app.viewport.update()
+
+    @staticmethod
+    def info_text() -> str:
+        return tr("The visit is a single HTML file. The gyroscope, Cardboard and VR only work if the HTML is served over "
+                  "https (for example GitHub Pages), not by opening the local file or over http.")
+
+    def show_info(self) -> None:
+        self._exec(InfoDialog(self, tr("About the visit"), self.info_text()))
+
+    def preview_clicked(self) -> None:
+        """A point selected: Render Studio's preview from its eye. Otherwise a quick visit at 1024 px."""
+        if self._worker is not None:
+            return
+        if self.current_id():
+            self.edit_light_here()
+        else:
+            self.generate_clicked(quick=True)
+
     def _theme_changed(self, _i) -> None:
         self.css_button.setVisible(self.theme_combo.currentData() == "custom")
         self._commit_visit("theme", self.theme_combo.currentData())
@@ -868,17 +990,15 @@ class VisitPanel(QWidget):
         if path:
             self.settings.out_dir = path
             self.settings.save()
-            self.folder_button.setText(Path(path).name)
+            self.folder_button.setToolTip(tr("Where the visit is written.") + f"\n{Path(path).name}")
 
     # ---- Generate --------------------------------------------------------------------------
     def _flush(self) -> None:
         """Whatever is half typed goes into the document before it is read."""
         self.labels.flush()
         self._commit_visit("title", self.title_edit.text())
-        self._commit_visit("subtitle", self.subtitle_edit.text())
-        self._commit_visit("info", self.info_edit.toPlainText())
 
-    def generate_clicked(self) -> None:
+    def generate_clicked(self, quick: bool = False) -> None:
         if self._worker is not None:
             self._cancel.set()
             self.say(tr("Cancelling…"))
@@ -908,8 +1028,11 @@ class VisitPanel(QWidget):
         if theme == "custom" and css is None:
             self.say(tr("Choose your CSS file, or another theme."), warn=True)
             return
-        opts = flow.Options(out_dir=Path(self.settings.out_dir), file_name=d.get("file_name") or "visita.html",
-                            size=int(d.get("size") or 2048), theme=theme, css_extra=css,
+        name = d.get("file_name") or "visita.html"
+        if quick:
+            name = Path(name).stem + "-preview.html"
+        opts = flow.Options(out_dir=Path(self.settings.out_dir), file_name=name,
+                            size=1024 if quick else int(d.get("size") or 2048), theme=theme, css_extra=css,
                             quality=int(self.settings.quality), max_dist=float(self.settings.max_dist),
                             max_links=int(self.settings.max_links), lang=self._lang(),
                             open_layers=d.get("open_layers") or None)

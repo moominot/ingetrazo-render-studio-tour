@@ -53,6 +53,8 @@ def _clean(raw) -> dict | None:
     images = _clean_images(raw.get("images"))
     if images:
         out["images"] = images                                 # (only a label that has pictures carries the key)
+    if raw.get("visible") is False:
+        out["visible"] = False                                 # (only a hidden label carries the key)
     return out
 
 
@@ -208,6 +210,33 @@ def set_label(history, scene, label_id: str, text=None, icon=None, images=None) 
                     it["images"] = images
                     if not images:
                         it.pop("images")
+        _put(sc, items)
+    return P.run(history, mutate)
+
+
+def is_visible(label: dict) -> bool:
+    return label.get("visible", True) is not False
+
+
+def visible_labels(items: list) -> list:
+    """The labels that are shown (in the 3D view and in the page)."""
+    return [a for a in items if is_visible(a)]
+
+
+def set_visible(history, scene, label_id: str, on: bool) -> bool:
+    """Show or hide a label (ONE undo step; ``False``, no step, when it is already so or does not exist)."""
+    cur = get(scene, label_id)
+    if cur is None or is_visible(cur) == bool(on):
+        return False
+
+    def mutate(sc):
+        items = _raw(sc)
+        for it in items:
+            if it["id"] == label_id:
+                if on:
+                    it.pop("visible", None)
+                else:
+                    it["visible"] = False
         _put(sc, items)
     return P.run(history, mutate)
 

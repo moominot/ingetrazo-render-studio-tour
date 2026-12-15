@@ -5,7 +5,7 @@ from PySide6.QtGui import QDropEvent
 
 from fakes import FakeApp, make_deps, point_ids, tree_rows, two_zones
 from visita_virtual import points as P
-from visita_virtual.dialogs import PointDialog, ZoneDialog
+from visita_virtual.dialogs import InfoDialog, MapPointsDialog, PointDialog, VisitDialog, ZoneDialog
 from visita_virtual.panel import VisitPanel
 from visita_virtual.zone_tree import MAP_COL, MAP_STATE, MIME
 
@@ -61,11 +61,12 @@ def test_selecting_a_point_selects_its_zone_and_the_buttons_follow(made):
     a, b = two_zones(panel, app)
     panel.tree.select_node("point", "p3")
     assert panel._floor == b and panel.current_id() == "p3"
-    assert all(x.isEnabled() for x in (panel.edit_btn, panel.look, panel.remove, panel.edit_light, panel.update_btn))
+    assert all(x.isEnabled() for x in (panel.edit_btn, panel.look, panel.remove, panel.update_btn))
+    assert not panel.update_btn.isHidden()
     panel.tree.select_node("zone", a)
     assert panel._floor == a and panel.current_id() is None
     assert panel.edit_btn.isEnabled() and panel.remove.isEnabled()
-    assert not panel.edit_light.isEnabled() and not panel.update_btn.isEnabled()
+    assert not panel.update_btn.isEnabled() and panel.update_btn.isHidden()      # only for a point
     assert not panel.look.isEnabled()                                  # no map yet: nothing to go to
 
 
@@ -447,9 +448,106 @@ def test_the_edit_buttons_and_the_markers_switch_are_all_drawn(made, qapp):
     panel.resize(240, 800)
     two_zones(panel, app)
     qapp.processEvents()
-    for b in (panel.zone_add, panel.edit_btn, panel.look, panel.remove, panel.show_pts):
+    panel.tree.select_node("point", point_ids(panel)[0])                  # «Update point» shows with a point only
+    qapp.processEvents()
+    assert panel.update_btn.isVisible()
+    for b in (panel.zone_add, panel.add, panel.labels.add, panel.update_btn, panel.edit_btn, panel.look, panel.show_pts,
+              panel.remove, panel.preview_btn, panel.generate):
         assert b.isVisible() and not b.icon().isNull() and b.width() >= 24 and b.height() >= 26
         img = b.grab().toImage()
         assert any(img.pixelColor(x, y) != img.pixelColor(0, 0) for x in range(2, b.width() - 2, 2) for y in range(2, b.height() - 2, 2))
     page = panel.scroll.widget()
     assert page.minimumSizeHint().width() <= panel.scroll.viewport().width() <= 240
+
+
+def test_the_menu_lists_every_scene_that_is_not_a_point_maps_included_and_has_manual(made):
+    from core.saved_views import SavedView
+    panel, app, _ = made
+    a, b = two_zones(panel, app)
+    app.scene.saved_views.append(SavedView("Plan"))
+    panel.make_zone_map(b)                                                # a map of the other zone is a scene too
+    sub = panel._zone_map_menu(a).actions()[2].menu()
+    listed = [x.text() for x in sub.actions()]
+    assert "Plan" in listed and any(P.is_map(v) and v.name in listed for v in app.scene.saved_views)
+    assert not any(P.is_point(v) and v.name in listed for v in app.scene.saved_views)
+    panel.make_zone_map(a)
+    assert "Manual…" in [x.text() for x in panel._zone_map_menu(a).actions()]
+    assert "Manual…" not in [x.text() for x in panel._zone_map_menu(b).actions()] or P.map_view(app.scene, b) is not None
+
+
+def test_the_manual_map_window_chooses_the_points_in_one_undo_step(made):
+    panel, app, _ = made
+    a, b = two_zones(panel, app)
+    panel.make_zone_map(a)
+    view = P.map_view(app.scene, a)
+    dlg = MapPointsDialog(panel, a)
+    assert dlg.windowTitle() == f"Map of «{next(f.name for f in P.floors(app.scene) if f.id == a)}»"
+    assert [dlg.tree.id_of(z) for z in dlg.tree.zone_items()][:2] == [f.id for f in P.floors(app.scene)][:2]
+    pid = point_ids(panel)[-1]
+    n = len(app.history.undo_stack)
+    dlg.toggle(pid)                                                       # nothing is stored until OK
+    assert len(app.history.undo_stack) == n
+    dlg.toggle_zone(b)
+    chosen = dlg.values()
+    panel._exec = lambda d: setattr(d, "shown", set(chosen)) or True
+    panel.map_manual_dialog(a)
+    assert len(app.history.undo_stack) == n + 1 and set(P.map_point_ids(app.scene, view)) == set(chosen)
+    app.history.undo()
+    assert len(app.history.undo_stack) == n
+    panel._exec = lambda d: False
+    panel.map_manual_dialog(a)
+    assert len(app.history.undo_stack) == n
+
+
+def test_the_info_button_says_the_visit_is_one_file_and_needs_https(made):
+    panel, app, _ = made
+    shown = []
+    panel._exec = lambda d: shown.append(d) or True
+    panel.info_btn.click()
+    (dlg,) = shown
+    assert isinstance(dlg, InfoDialog)
+    text = panel.info_text()
+    assert "single HTML file" in text and "https" in text and "http" in text.split("https")[1]
+    from visita_virtual import texts
+    assert "https" in texts.tr(text) and "sol fitxer" in texts.tr(text) or texts.LANGUAGE() == "en"
+    assert panel.info_btn.toolTip() and not panel.info_btn.icon().isNull()
+
+
+def test_the_visit_window_keeps_subtitle_and_text_in_one_undo_step(made):
+    panel, app, _ = made
+    n = len(app.history.undo_stack)
+    dlg = VisitDialog(panel)
+    dlg.subtitle_edit.setText("Ground floor")
+    dlg.info_edit.setPlainText("A house.")
+    panel._exec = lambda d: True
+    panel.apply_visit_details(dlg.values())
+    d = P.visit_data(app.scene)
+    assert (d["subtitle"], d["info"]) == ("Ground floor", "A house.") and len(app.history.undo_stack) == n + 1
+    assert not hasattr(panel, "subtitle_edit") and not hasattr(panel, "info_edit")
+
+
+def test_the_foot_has_only_preview_and_generate_and_preview_follows_the_selection(made):
+    panel, app, calls = made
+    two_zones(panel, app)
+    assert panel.preview_btn.text() == "Preview" and panel.preview_btn.minimumHeight() == 42
+    assert panel.preview_btn.iconSize().width() == 22 and panel.generate.minimumHeight() == 42
+    opened = []
+    panel.edit_light_here = lambda: opened.append("studio")
+    panel.tree.select_node("point", point_ids(panel)[0])
+    panel.preview_btn.click()
+    assert opened == ["studio"]
+    panel.tree.select_node("zone", panel.tree.id_of(panel.tree.zone_items()[0]))
+    panel.preview_btn.click()                                              # no point: a quick visit at 1024 px
+    html = next(c for c in calls.log if c[0] == "html")
+    assert html is not None
+    assert panel.settings.out_dir and any(p.name.endswith("-preview.html") for p in __import__("pathlib").Path(panel.settings.out_dir).glob("*.html"))
+
+
+def test_update_point_shows_only_with_a_point_selected(made):
+    panel, app, _ = made
+    two_zones(panel, app)
+    panel.show()
+    panel.tree.select_node("zone", panel.tree.id_of(panel.tree.zone_items()[0]))
+    assert panel.update_btn.isHidden()
+    panel.tree.select_node("point", point_ids(panel)[0])
+    assert not panel.update_btn.isHidden() and panel.update_btn.isEnabled()

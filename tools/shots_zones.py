@@ -32,7 +32,8 @@ for f in ("C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf"):       #
 
 from fakes import FakeApp, make_deps  # noqa: E402
 from visita_virtual import panel as vv_panel, points as P, texts  # noqa: E402
-from visita_virtual.dialogs import PointDialog, ZoneDialog  # noqa: E402
+from visita_virtual import labels as L  # noqa: E402
+from visita_virtual.dialogs import InfoDialog, LabelDialog, MapPointsDialog, PointDialog, VisitDialog, ZoneDialog  # noqa: E402
 from visita_virtual.zone_tree import MIME  # noqa: E402
 
 
@@ -67,6 +68,12 @@ def build(dark: bool):
     panel.tree.select_node("zone", a)
     ids = [P.data_of(v)["id"] for v in P.point_views(fa.scene)]
     panel.toggle_point_on_map(ids[3])                                                         # a point of the other zone, on
+    for pos, text, icon in (((3.0, 0.0, 1.5), "Revoc de calç", "material"), ((5.0, 0.0, 1.2), "Finestra al jardí", "window"),
+                            ((30.0, 40.0, 1.0), "Sense veure", "star")):
+        L.add_label(fa.history, fa.scene, pos, (0, 1, 0), text, icon)
+    L.set_visible(fa.history, fa.scene, "e2", False)
+    panel._done()
+    panel.labels.count()
     panel.tree.select_node("point", ids[1])
     panel.resize(240, 3000)
     panel.setAttribute(Qt.WA_DontShowOnScreen, True)
@@ -84,8 +91,8 @@ for dark in (False, True):
     app.processEvents()
     panel.zones_card.grab().save(str(out / f"zones-{tag}.png"))
     panel.grab().save(str(out / f"tauler-{tag}.png"))
-    for b_ in (panel.zone_add, panel.edit_btn, panel.look, panel.remove, panel.show_pts, panel.edit_light, panel.update_btn,
-               panel.add, panel.generate):
+    for b_ in (panel.zone_add, panel.add, panel.labels.add, panel.update_btn, panel.edit_btn, panel.look, panel.show_pts,
+               panel.remove, panel.preview_btn, panel.generate):
         assert b_.isVisible() and b_.width() > 20 and not b_.icon().isNull(), b_.toolTip()
     assert panel.scroll.widget().width() <= 240
     # a drag in progress: the line says where the point would land
@@ -108,4 +115,18 @@ for dark in (False, True):
     zd.grab().save(str(out / f"zona-{tag}.png"))
     menu = panel._zone_map_menu(a)
     menu.grab().save(str(out / f"menu-mapa-{tag}.png"))
+    md = MapPointsDialog(panel, a)
+    md.resize(300, 380)
+    md.grab().save(str(out / f"mapa-manual-{tag}.png"))
+    panel.export_card.grab().save(str(out / f"exporta-{tag}.png"))
+    vd = VisitDialog(panel)
+    vd.grab().save(str(out / f"visita-{tag}.png"))
+    idlg = InfoDialog(panel, texts.tr("About the visit"), panel.info_text())
+    idlg.grab().save(str(out / f"info-{tag}.png"))
+    ld = LabelDialog(panel, L.get(fa.scene, "e1"))
+    ld.resize(320, 420)
+    ld.grab().save(str(out / f"etiqueta-{tag}.png"))
+    panel.tree.select_node("label", [i for i in (f"{x}|e1" for x in (P.data_of(v)["id"] for v in P.point_views(fa.scene))) if panel.tree.item_for("label", i)][0])
+    app.processEvents()
+    panel.zones_card.grab().save(str(out / f"zones-etiqueta-{tag}.png"))
 print("ok", out)

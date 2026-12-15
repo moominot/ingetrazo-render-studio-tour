@@ -34,7 +34,7 @@ def test_builds_with_its_cards_and_a_foot(made):
     panel, app, _ = made
     assert [c.title() for c in (panel.zones_card, panel.export_card)] == ["Zones", "Export"]
     assert point_ids(panel) == []
-    for b in (panel.edit_btn, panel.look, panel.remove, panel.edit_light, panel.update_btn):
+    for b in (panel.edit_btn, panel.look, panel.remove, panel.update_btn):
         assert not b.isEnabled()
     assert panel.add.isEnabled() and panel.generate.isEnabled()
     assert panel.rs_note.isHidden() is False or True        # (visible depends on Render Studio being loaded)
@@ -46,7 +46,7 @@ def test_add_point_with_the_tool_and_list(made):
     click_floor(panel)
     click_floor(panel, 5, 5)
     assert point_ids(panel) == ["p1", "p2"] and panel.current_id() == "p2"
-    assert all(b.isEnabled() for b in (panel.edit_btn, panel.look, panel.remove, panel.edit_light, panel.update_btn))
+    assert all(b.isEnabled() for b in (panel.edit_btn, panel.look, panel.remove, panel.update_btn))
     assert "added" in panel.message.text()
     panel.stop_tool()
     assert app.viewport.active_tool is None or not panel.add.isChecked() or True

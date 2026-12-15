@@ -124,3 +124,34 @@ class FakeApp:
         import numpy as np
         a = np.asarray(pts, dtype=float)
         return a[:, 0] * 10.0, a[:, 1] * 10.0, np.ones(len(a), dtype=bool)
+
+
+# ---- the tree of zones, as the panel shows it ------------------------------------------
+def tree_rows(panel) -> list:
+    """``[(kind, id, text)]`` of every row of the panel's tree, in order (a zone, then its points)."""
+    out = []
+    for z in panel.tree.zone_items():
+        out.append(("zone", panel.tree.id_of(z), z.text(0)))
+        for k in range(z.childCount()):
+            c = z.child(k)
+            out.append(("point", panel.tree.id_of(c), c.text(0)))
+    return out
+
+
+def point_ids(panel) -> list:
+    return [i for kind, i, _t in tree_rows(panel) if kind == "point"]
+
+
+def two_zones(panel, app):
+    """Two zones, two points on each, no maps. Returns the zones' ids."""
+    from visita_virtual import points as P
+    panel.add_floor()
+    a = panel._floor
+    for x in (1.0, 3.0):
+        P.add_point(app.history, app.scene, app.viewport.camera, (x, 1.0, 0.0), None, floor=a)
+    panel.add_floor()
+    b = panel._floor
+    for x in (5.0, 7.0):
+        P.add_point(app.history, app.scene, app.viewport.camera, (x, 1.0, 3.0), None, floor=b)
+    panel.refresh()
+    return a, b

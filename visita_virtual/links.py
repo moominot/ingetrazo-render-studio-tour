@@ -104,28 +104,42 @@ def _layer_of(entity) -> str:
         return str(getattr(entity, "layer", "") or "")
 
 
+def scene_faces(scene, skip_layers=(), skip_classes=OPEN_IFC_CLASSES):
+    """The faces :func:`scene_triangles` takes, one by one (a generator: a caller can work through them a few at a time)."""
+    from formats.meshexport import world_faces
+    skip = {str(n) for n in (skip_layers or ()) if n}
+    classes = {str(c) for c in (skip_classes or ()) if c}
+    if (skip or classes) and hasattr(scene, "loose_mesh"):
+        from formats.meshexport import _group_faces
+        for f in scene.loose_mesh.faces:
+            if scene.entity_visible(f) and not _is_open(f, skip, classes):
+                yield f
+        for g in getattr(scene, "groups", []):
+            if scene.entity_visible(g) and not _is_open(g, skip, classes) and not getattr(g, "billboard", False):
+                for f, _a in _group_faces(g, scene):
+                    if _bim_class(f) not in classes:
+                        yield f
+    else:
+        yield from world_faces(scene)
+
+
+def face_triangles(faces) -> list:
+    """The triangles of some faces as ``[((x, y, z), (x, y, z), (x, y, z)), ...]`` (world space)."""
+    from formats.meshexport import export_triangles
+    out = []
+    for face in faces:
+        for a, b, c in export_triangles(face):
+            out.append(((a.x(), a.y(), a.z()), (b.x(), b.y(), b.z()), (c.x(), c.y(), c.z())))
+    return out
+
+
 def scene_triangles(scene, skip_layers=(), skip_classes=OPEN_IFC_CLASSES):
     """The scene's renderable triangles in world space as an ``(N, 3, 3)`` float array (what is shown: hidden groups stay out).
     ``skip_layers``: names of layers (tags) left out, so that a ray goes through what is on them (a closed door that is a link, not a wall).
     ``skip_classes``: the same for BIM (IFC) classes: by default what is tagged ``IfcDoor`` in the BIM panel.
     Only the loose geometry and each group or component as a whole are told by layer or class."""
     import numpy as np
-    from formats.meshexport import export_triangles, world_faces
-    skip = {str(n) for n in (skip_layers or ()) if n}
-    classes = {str(c) for c in (skip_classes or ()) if c}
-    out = []
-    if (skip or classes) and hasattr(scene, "loose_mesh"):
-        from formats.meshexport import _group_faces
-        faces = [f for f in scene.loose_mesh.faces if scene.entity_visible(f) and not _is_open(f, skip, classes)]
-        for g in getattr(scene, "groups", []):
-            if scene.entity_visible(g) and not _is_open(g, skip, classes) and not getattr(g, "billboard", False):
-                faces.extend(f for f, _a in _group_faces(g, scene) if _bim_class(f) not in classes)
-    else:
-        faces = world_faces(scene)
-    for face in faces:
-        for a, b, c in export_triangles(face):
-            out.append(((a.x(), a.y(), a.z()), (b.x(), b.y(), b.z()), (c.x(), c.y(), c.z())))
-    return np.asarray(out, dtype=np.float64).reshape(-1, 3, 3)
+    return np.asarray(face_triangles(scene_faces(scene, skip_layers, skip_classes)), dtype=np.float64).reshape(-1, 3, 3)
 
 
 def _numpy_first_hits(tris, origins, targets):

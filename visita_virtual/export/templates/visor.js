@@ -10,15 +10,15 @@
     ca: { panel: "Panell", view: "Vista", points: "Punts", gyro: "Giroscopi: mou el mòbil per mirar al voltant", cardboard: "Ulleres de cartró (Cardboard): posa el mòbil horitzontal",
           vr: "Ulleres de realitat virtual", fullscreen: "Pantalla completa", nogl: "Aquest navegador no pot mostrar el 360° (falta WebGL). Es mostra la imatge plana; fes servir la llista de punts per canviar de vista.",
           nogyro: "Aquest dispositiu no té giroscopi (o no deixa llegir-lo).", gyrodenied: "Permís del giroscopi denegat.", vrfail: "No s'ha pogut entrar en VR: ",
-          loading: "Carregant…", loadfail: "No s'ha pogut carregar la imatge.", goto: "Vés a " },
+          loading: "Carregant…", loadfail: "No s'ha pogut carregar la imatge.", goto: "Vés a ", map: "Mapa", mapexp: "Amplia el mapa", mapclose: "Tanca el mapa" },
     es: { panel: "Panel", view: "Vista", points: "Puntos", gyro: "Giroscopio: mueve el móvil para mirar alrededor", cardboard: "Gafas de cartón (Cardboard): pon el móvil en horizontal",
           vr: "Gafas de realidad virtual", fullscreen: "Pantalla completa", nogl: "Este navegador no puede mostrar el 360° (falta WebGL). Se muestra la imagen plana; usa la lista de puntos para cambiar de vista.",
           nogyro: "Este dispositivo no tiene giroscopio (o no deja leerlo).", gyrodenied: "Permiso del giroscopio denegado.", vrfail: "No se ha podido entrar en VR: ",
-          loading: "Cargando…", loadfail: "No se ha podido cargar la imagen.", goto: "Ir a " },
+          loading: "Cargando…", loadfail: "No se ha podido cargar la imagen.", goto: "Ir a ", map: "Mapa", mapexp: "Ampliar el mapa", mapclose: "Cerrar el mapa" },
     en: { panel: "Panel", view: "View", points: "Points", gyro: "Gyroscope: move your phone to look around", cardboard: "Cardboard headset: put the phone in landscape",
           vr: "Virtual reality headset", fullscreen: "Fullscreen", nogl: "This browser cannot show the 360° view (WebGL is missing). The flat image is shown; use the list of points to change view.",
           nogyro: "This device has no gyroscope (or does not allow reading it).", gyrodenied: "Gyroscope permission denied.", vrfail: "Could not enter VR: ",
-          loading: "Loading…", loadfail: "The image could not be loaded.", goto: "Go to " }
+          loading: "Loading…", loadfail: "The image could not be loaded.", goto: "Go to ", map: "Map", mapexp: "Enlarge the map", mapclose: "Close the map" }
   };
   var L = I18N[T.lang] || I18N.en;
   document.querySelectorAll("[data-i]").forEach(function (e) { e.textContent = L[e.getAttribute("data-i")] || ""; });
@@ -60,9 +60,13 @@
     var pr = gl.createProgram();
     gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec2 p;varying vec2 q;void main(){q=p;gl_Position=vec4(p,0.,1.);}"));
     gl.attachShader(pr, sh(gl.FRAGMENT_SHADER,
-      "precision highp float;varying vec2 q;uniform sampler2D t;uniform vec3 F,R,U;uniform vec2 S;uniform float K,N;uniform vec3 L[8];uniform vec3 AC;" +
-      "void main(){vec2 w=q*(1.+K*dot(q,q));vec3 d=normalize(F+R*w.x*S.x+U*w.y*S.y);" +
-      "vec3 c=texture2D(t,vec2(.5+atan(d.x,d.y)/6.2831853,.5-asin(clamp(d.z,-1.,1.))/3.1415927)).rgb;" +
+      "precision highp float;varying vec2 q;uniform sampler2D t,t2;uniform vec3 F,R,U,F2,R2,U2;uniform vec2 S;uniform float K,N,A,X,B,V,Zo,Zn;uniform vec3 L[8];uniform vec3 AC;" +
+      "vec3 smp(sampler2D s,vec3 f,vec3 r,vec3 u,float z,vec2 w){vec3 d=normalize(f+r*w.x*S.x*z+u*w.y*S.y*z);" +
+      "return texture2D(s,vec2(.5+atan(d.x,d.y)/6.2831853,.5-asin(clamp(d.z,-1.,1.))/3.1415927)).rgb;}" +
+      "void main(){vec2 w=q*(1.+K*dot(q,q));vec3 d=normalize(F+R*w.x*S.x+U*w.y*S.y);vec3 c;" +
+      "if(A<.5){c=smp(t,F,R,U,1.,w);}else{" +                       /* travelling: old and new panorama, zoom blur towards the centre, vignette */
+      "vec3 a=vec3(0.),b=vec3(0.);for(int i=0;i<4;i++){vec2 ww=w*(1.-B*float(i)/3.);a+=smp(t,F,R,U,Zo,ww);if(X>0.)b+=smp(t2,F2,R2,U2,Zn,ww);}" +
+      "c=mix(a,b,X)*.25;c*=1.-V*smoothstep(.3,1.5,length(q));}" +
       "for(int i=0;i<8;i++){if(float(i)<N){float a=acos(clamp(dot(d,L[i]),-1.,1.));" +
       "c=mix(c,vec3(1.),smoothstep(.085,.075,a)*.9);c=mix(c,AC,smoothstep(.06,.05,a));}}" +
       "gl_FragColor=vec4(c,1.);}"));
@@ -74,7 +78,7 @@
     var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     var loc = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    ["t", "F", "R", "U", "S", "K", "N", "L", "AC"].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
+    ["t", "t2", "F", "R", "U", "F2", "R2", "U2", "S", "K", "N", "A", "X", "B", "V", "Zo", "Zn", "L", "AC"].forEach(function (n) { U[n] = gl.getUniformLocation(pr, n); });
     maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048;
     var ac = (getComputedStyle(document.documentElement).getPropertyValue("--accent") || "").trim(), m = /^#([0-9a-f]{6})$/i.exec(ac);
     gl.uniform3f(U.AC, m ? parseInt(m[1].slice(0, 2), 16) / 255 : .8, m ? parseInt(m[1].slice(2, 4), 16) / 255 : .4, m ? parseInt(m[1].slice(4), 16) / 255 : .1);
@@ -92,7 +96,7 @@
           var c = document.createElement("canvas"); c.width = maxTex; c.height = Math.round(maxTex * h / w);
           c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); src2 = c;
         }
-        var t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+        var t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src2);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -109,6 +113,38 @@
     });
   }
   function touch(id) { var i = st.order.indexOf(id); if (i >= 0) st.order.splice(i, 1); st.order.push(id); }
+
+  /* ---------- rich text of the tags: whitelist, rebuilt node by node (nothing from the manifest is trusted) ---------- */
+  var OKT = { B: 1, STRONG: 1, I: 1, EM: 1, U: 1, BR: 1, P: 1, UL: 1, OL: 1, LI: 1, H3: 1, H4: 1, A: 1 };
+  var DROPT = { SCRIPT: 1, STYLE: 1, TEMPLATE: 1, IFRAME: 1, OBJECT: 1, EMBED: 1, NOSCRIPT: 1, SVG: 1, MATH: 1, TITLE: 1, HEAD: 1, TEXTAREA: 1, SELECT: 1, OPTION: 1, AUDIO: 1, VIDEO: 1, CANVAS: 1, FRAME: 1, FRAMESET: 1, APPLET: 1 };
+  function safeUrl(v) {                                /* only http(s) and mailto; blanks and control characters cannot hide a scheme */
+    v = String(v || "").replace(/[\u0000-\u0020\u007f-\u00a0\u00ad\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u2064\u3000\ufeff]/g, "");
+    return /^(https?:\/\/|mailto:)[^\s]/i.test(v) ? v : "";
+  }
+  function copyClean(src, dst, depth) {
+    if (depth > 24) { dst.appendChild(document.createTextNode(src.textContent || "")); return; }
+    for (var n = src.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === 3) { dst.appendChild(document.createTextNode(n.nodeValue)); continue; }
+      if (n.nodeType !== 1) continue;
+      var tag = (n.namespaceURI === "http://www.w3.org/1999/xhtml" ? n.localName : "svg").toUpperCase();
+      if (DROPT[tag]) continue;
+      if (!OKT[tag]) { copyClean(n, dst, depth + 1); continue; }     /* unknown tag: keep its text, lose the tag */
+      var e = document.createElement(tag.toLowerCase());
+      if (tag === "A") {
+        var h = safeUrl(n.getAttribute("href"));
+        if (!h) { copyClean(n, dst, depth + 1); continue; }
+        e.setAttribute("href", h); e.setAttribute("target", "_blank"); e.setAttribute("rel", "noopener noreferrer");
+      }
+      if (tag !== "BR") copyClean(n, e, depth + 1);
+      dst.appendChild(e);
+    }
+  }
+  function cleanHtml(html) {
+    var out = document.createDocumentFragment(), doc = null;
+    try { doc = new DOMParser().parseFromString("<!DOCTYPE html><html><body>" + String(html), "text/html"); } catch (x) {}
+    if (doc && doc.body) copyClean(doc.body, out, 0);
+    return out;
+  }
 
   /* ---------- camera ---------- */
   function dir(yaw, pitch) { var c = Math.cos(pitch * D2R); return [c * Math.sin(yaw * D2R), c * Math.cos(yaw * D2R), Math.sin(pitch * D2R)]; }
@@ -134,7 +170,10 @@
       st.yaw = Math.atan2(f[0], f[1]) / D2R; st.pitch = Math.asin(Math.max(-1, Math.min(1, f[2]))) / D2R;
       return { f: f, r: r, u: u };
     }
-    var f = dir(st.yaw, st.pitch), r = [Math.cos(st.yaw * D2R), -Math.sin(st.yaw * D2R), 0];
+    return basisFor(st.yaw, st.pitch);
+  }
+  function basisFor(yaw, pitch) {
+    var f = dir(yaw, pitch), r = [Math.cos(yaw * D2R), -Math.sin(yaw * D2R), 0];
     var u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
     return { f: f, r: r, u: u };
   }
@@ -151,23 +190,38 @@
     var w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     if (!st.cur || !st.tex[st.cur]) return;
-    gl.bindTexture(gl.TEXTURE_2D, st.tex[st.cur]);
+    var fxo = tr && tr.on ? tr : null, nt = fxo && st.tex[fxo.id] ? fxo : null;
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nt ? st.tex[nt.id] : st.tex[st.cur]);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, st.tex[st.cur]);
     var b = basis(), vr = isVR(), eyes = vr ? 2 : 1, ew = Math.floor(cv.width / eyes), asp = (w / eyes) / h;
     var th = Math.tan((vr ? VRFOV : st.fov) * D2R / 2), sx = asp >= 1 ? th : th * asp;
-    gl.uniform3fv(U.F, b.f); gl.uniform3fv(U.R, b.r); gl.uniform3fv(U.U, b.u); gl.uniform1i(U.t, 0);
+    gl.uniform3fv(U.F, b.f); gl.uniform3fv(U.R, b.r); gl.uniform3fv(U.U, b.u); gl.uniform1i(U.t, 0); gl.uniform1i(U.t2, 1);
+    gl.uniform1f(U.A, nt ? 1 : 0);
+    if (nt) {                                           /* the arriving panorama is seen looking where we will arrive */
+      var b2 = basisFor(nt.yaw, 0);
+      gl.uniform3fv(U.F2, b2.f); gl.uniform3fv(U.R2, b2.r); gl.uniform3fv(U.U2, b2.u);
+      gl.uniform1f(U.X, nt.x); gl.uniform1f(U.B, nt.b); gl.uniform1f(U.V, nt.v); gl.uniform1f(U.Zo, nt.zo); gl.uniform1f(U.Zn, nt.zn);
+    }
     gl.uniform1f(U.K, vr ? 0.22 : 0.0); gl.uniform2f(U.S, sx, sx / asp); setLinkUniforms(vr);
     for (var i = 0; i < eyes; i++) { gl.viewport(i * ew, 0, ew, cv.height); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     if (vr) gaze(b); else place(b);
   }
   function place(b) {                                  /* screen position of links and tags */
-    var w = cv.clientWidth, h = cv.clientHeight, th = Math.tan(st.fov * D2R / 2), asp = w / h, tw = Math.min(240, w * .42);
+    var w = cv.clientWidth, h = cv.clientHeight, th = Math.tan(st.fov * D2R / 2), asp = w / h, tw = Math.min(260, w * .45);
     overlay.style.setProperty("--tw", tw + "px");      /* the width a tag's text may take: it must fit beside its icon */
     marks.forEach(function (m) {
       var d = dir(m.yaw, m.pitch), z = dot(d, b.f);
       if (z <= 0.05) { m.el.style.display = "none"; return; }
       var sx = asp >= 1 ? th : th * asp, x = dot(d, b.r) / z / sx, y = dot(d, b.u) / z / (sx / asp);
-      m.el.style.display = ""; m.el.style.left = ((x + 1) / 2 * w) + "px"; m.el.style.top = ((1 - y) / 2 * h) + "px";
-      if (m.el.classList.contains("tag")) { m.el.classList.toggle("near", Math.abs(x) < .3 && Math.abs(y) < .3); m.el.classList.toggle("flip", (x + 1) / 2 * w + tw + 24 > w); }   /* the text goes to the other side near the right edge */
+      var px = (x + 1) / 2 * w, py = (1 - y) / 2 * h;
+      m.el.style.display = ""; m.el.style.left = px + "px"; m.el.style.top = py + "px";
+      if (m.el.classList.contains("tag")) {
+        m.el.classList.toggle("near", Math.abs(x) < .3 && Math.abs(y) < .3); m.el.classList.toggle("flip", px + tw + 24 > w);   /* the text goes to the other side near the right edge */
+        if (m.el.classList.contains("open")) {           /* a tall text slides to stay on screen (under the bar, above the bottom edge) */
+          var tt = m.el.lastChild, H = tt.offsetHeight, top = py - H / 2;
+          tt.style.setProperty("--sh", (Math.max(0, 56 - top) - Math.max(0, top + H - (h - 8))) + "px");
+        }
+      }
     });
   }
   /* Cardboard: the link looked at for 1.4 s (or a tap) is followed */
@@ -188,7 +242,7 @@
     cap.textContent = cap2.textContent = byId[l.to].name; dirty = true;
     if (k >= 1) { gz.id = null; travel(l); }
   }
-  function loop() { if (dirty || gy.on || vel[0] || vel[1]) { dirty = false; inertia(); draw(); } requestAnimationFrame(loop); }
+  function loop(now) { if (tr) stepTr(now || performance.now()); if (dirty || gy.on || vel[0] || vel[1]) { dirty = false; inertia(); draw(); } requestAnimationFrame(loop); }
 
   /* ---------- mouse, touch (drag + pinch), wheel, keyboard ---------- */
   var ptrs = {}, pinchD = 0, vel = [0, 0], lastT = 0;
@@ -200,8 +254,9 @@
     vel = [vel[0] * .92, vel[1] * .92]; if (Math.abs(vel[0]) < .02 && Math.abs(vel[1]) < .02) vel = [0, 0];
     clampv(); dirty = true;
   }
-  function closeTags() { overlay.querySelectorAll(".tag.open").forEach(function (t) { t.classList.remove("open"); }); }
+  function closeTags() { overlay.querySelectorAll(".tag.open").forEach(function (t) { t.classList.remove("open"); t.firstChild.setAttribute("aria-expanded", "false"); }); }
   cv.addEventListener("pointerdown", function (e) {
+    if (tr) return;                                    /* a journey in progress is not interrupted */
     closeTags();                                       /* a tap on the picture closes the open text */
     ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; try { cv.setPointerCapture(e.pointerId); } catch (x) {}
     vel = [0, 0]; pinchD = 0; lastT = performance.now(); cv.classList.add("grab"); cv.focus();
@@ -226,6 +281,7 @@
   cv.addEventListener("wheel", function (e) { e.preventDefault(); st.fov += e.deltaY * 0.05; clampv(); dirty = true; }, { passive: false });
   window.addEventListener("resize", function () { dirty = true; });
   window.addEventListener("keydown", function (e) {
+    if (big.open) { if (e.key === "Escape") { closeBig(); e.preventDefault(); } return; }   /* the full-screen map owns the keyboard */
     var k = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[e.key];
     if (k) { st.yaw += k[0]; st.pitch += k[1]; clampv(); dirty = true; e.preventDefault(); return; }
     if (e.key === "+" || e.key === "=" || e.key === "PageUp") { st.fov -= 5; clampv(); dirty = true; }
@@ -241,6 +297,27 @@
     var el = document.createElement("button"); el.type = "button"; el.className = cls; el.innerHTML = html; if (title) el.title = title;
     el.addEventListener("click", function (e) { e.stopPropagation(); onclick(el); });
     overlay.appendChild(el); marks.push({ el: el, yaw: yaw, pitch: pitch });
+  }
+  function mkTag(g) {                                  /* a tag: round icon (button) + text box (plain text or cleaned html) */
+    var el = document.createElement("div"); el.className = "tag";
+    var ic = g.icon && ICONS[g.icon] ? "<svg viewBox='0 0 24 24'><path fill-rule='evenodd' d='" + ICONS[g.icon] + "'/></svg>" : "";
+    var b = document.createElement("button"); b.type = "button"; b.className = "ti"; b.innerHTML = "<i>" + ic + "</i>";
+    var plain = String(g.text || ""), label = plain.replace(/\s+/g, " ").trim();
+    if (label) { b.title = label; b.setAttribute("aria-label", label); }
+    b.setAttribute("aria-expanded", "false");
+    var tt = document.createElement("div"), tb = document.createElement("div"); tt.className = "tt"; tb.className = "tb";
+    if (typeof g.html === "string" && g.html.trim()) tb.appendChild(cleanHtml(g.html)); else { tb.className += " plain"; tb.textContent = plain; }
+    if (!tb.textContent.trim()) tt.style.display = "none";
+    tt.appendChild(tb); el.appendChild(b); el.appendChild(tt);
+    b.addEventListener("click", function (e) {
+      e.stopPropagation(); var was = el.classList.contains("open"); closeTags();
+      if (!was) { el.classList.add("open"); b.setAttribute("aria-expanded", "true"); dirty = true; }
+    });
+    tt.addEventListener("click", function (e) {         /* a click on the preview of the text opens it whole (links inside keep working) */
+      e.stopPropagation(); if (el.classList.contains("open") || e.target.closest("a")) return;
+      closeTags(); el.classList.add("open"); b.setAttribute("aria-expanded", "true"); dirty = true;
+    });
+    overlay.appendChild(el); marks.push({ el: el, yaw: g.yaw, pitch: g.pitch });
   }
   function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
   function setActive(id) {
@@ -258,39 +335,77 @@
       });
     }
     function finish() {
-      if (arrivalYaw === undefined && typeof p.yaw === "number") arrivalYaw = p.yaw;   /* entered on its own (list, map, start): look where the point was saved looking */
-      st.cur = id; if (arrivalYaw !== undefined) { st.yaw = arrivalYaw; st.pitch = 0; if (gy.on && gy.ev) gy.off = arrivalYaw - gyroYaw(); }
-      overlay.innerHTML = ""; marks = [];
-      (p.links || []).forEach(function (l) {
-        var q = byId[l.to]; if (!q) return;
-        mk("link", "<svg viewBox='0 0 24 24'><path d='M12 3l9 17-9-5-9 5z'/></svg><span>" + esc(q.name) + "</span>", l.yaw, linkPitch(l), function () { travel(l); }, L.goto + q.name);
-      });
-      (p.tags || []).forEach(function (g) {
-        var ic = g.icon && ICONS[g.icon] ? "<svg viewBox='0 0 24 24'><path fill-rule='evenodd' d='" + ICONS[g.icon] + "'/></svg>" : "";
-        mk("tag", "<i>" + ic + "</i><span>" + esc(g.text || "") + "</span>", g.yaw, g.pitch, function (el) { var was = el.classList.contains("open"); closeTags(); if (!was) el.classList.add("open"); }, g.text || "");
-      });
-      $("pname").textContent = p.name; $("ptext").textContent = p.text || "";
-      document.title = T.title + " · " + p.name;
-      var nm = mapFor(p, keepMap); if (nm && nm !== curMap) drawMap(nm);
-      setActive(id);
-      try { history.replaceState(null, "", "#" + encodeURIComponent(id)); } catch (x) {}
-      dirty = true; fade.style.opacity = 0; setTimeout(function () { st.busy = false; }, fast ? 0 : 250);
-      (p.links || []).forEach(function (l) { getSrc(l.to, function () {}); });   /* warm up the neighbours (folder mode) */
+      arrive(id, arrivalYaw, keepMap);
+      fade.style.opacity = 0; setTimeout(function () { st.busy = false; }, fast ? 0 : 250);
     }
     if (fast) go(); else { fade.style.opacity = 1; setTimeout(go, 220); }
+  }
+  function arrive(id, arrivalYaw, keepMap) {           /* the point becomes the current one: view, marks, texts, map, address */
+    var p = byId[id];
+    if (arrivalYaw === undefined && typeof p.yaw === "number") arrivalYaw = p.yaw;   /* entered on its own (list, map, start): look where the point was saved looking */
+    st.cur = id; if (arrivalYaw !== undefined) { st.yaw = arrivalYaw; st.pitch = 0; if (gy.on && gy.ev) gy.off = arrivalYaw - gyroYaw(); }
+    overlay.innerHTML = ""; marks = [];
+    (p.links || []).forEach(function (l) {
+      var q = byId[l.to]; if (!q) return;
+      mk("link", "<svg viewBox='0 0 24 24'><path d='M12 3l9 17-9-5-9 5z'/></svg><span>" + esc(q.name) + "</span>", l.yaw, linkPitch(l), function () { travel(l); }, L.goto + q.name);
+    });
+    (p.tags || []).forEach(mkTag);
+    $("pname").textContent = p.name; $("ptext").textContent = p.text || "";
+    document.title = T.title + " · " + p.name;
+    var nm = mapFor(p, keepMap); if (nm && nm !== curMap) drawMap(nm);
+    setActive(id);
+    try { history.replaceState(null, "", "#" + encodeURIComponent(id)); } catch (x) {}
+    dirty = true;
+    (p.links || []).forEach(function (l) { getSrc(l.to, function () {}); });   /* warm up the neighbours (folder mode) */
   }
   function flat(id) {                                  /* fallback without WebGL: the flat image */
     var f = $("flat"); f.hidden = false; f.innerHTML = ""; $("msg").textContent = L.nogl;
     getSrc(id, function (src) { if (src) { var im = new Image(); im.src = src; im.alt = byId[id].name; f.appendChild(im); } });
   }
+  /* ---------- the journey: turn to the arrow, then a "tunnel" (zoom blur + vignette) that melts the old panorama into the new one.
+     One extra shader pass of 4 taps while it lasts, textures already uploaded, driven by requestAnimationFrame. VR, XR, gyroscope and no-WebGL keep the plain fade. ---------- */
+  var tr = null, big = { open: false, closing: false, anim: [], rect: null, opener: null, timer: 0 };
+  function ease3(u) { return u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; }
+  function sstep(a, b, x) { var k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); }
+  function reduced() { return !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches); }
+  function canFx() { return !!(gl && st.cur && !gy.on && !isVR() && !xr.s && !st.busy); }
+  function go(id, yaw, keepMap) { if (id !== st.cur && canFx()) fx(id, yaw, false, keepMap); else show(id, yaw, false, keepMap); }
+  function fx(id, arrY, link, keepMap) {
+    var p = byId[id], rm = reduced(), now = performance.now();
+    if (arrY === undefined && typeof p.yaw === "number") arrY = p.yaw;
+    if (arrY === undefined) arrY = st.yaw;
+    var dy = (((arrY - st.yaw) % 360) + 540) % 360 - 180, turnMs = 0;
+    if (link && !rm && (Math.abs(dy) > 2 || Math.abs(st.pitch) > 2)) turnMs = Math.max(220, Math.min(650, 220 + 4 * Math.abs(dy)));
+    var me = tr = { on: false, id: id, phase: turnMs ? "turn" : "wait", t0: now, dur: turnMs, y0: st.yaw, dy: dy, p0: st.pitch, yaw: arrY, keepMap: keepMap,
+                    ready: null, x: 0, b: 0, v: 0, zo: 1, zn: 1, rm: rm };
+    st.busy = true; dirty = true;
+    texture(id, function (t) { me.ready = t ? 1 : 0; });          /* the destination loads while we turn */
+  }
+  function stepTr(now) {
+    var c = tr; dirty = true;
+    if (c.phase === "turn") {
+      var u = Math.min(1, (now - c.t0) / c.dur), k = ease3(u);
+      st.yaw = c.y0 + c.dy * k; st.pitch = c.p0 * (1 - k);
+      if (u >= 1) { c.phase = "wait"; c.t0 = now; }
+      return;
+    }
+    if (c.phase === "wait") {
+      if (c.ready === null) { if (now - c.t0 > 450) $("msg").textContent = L.loading; return; }
+      $("msg").textContent = "";
+      if (!c.ready) { tr = null; st.busy = false; $("msg").textContent = L.loadfail; return; }
+      touch(st.cur); touch(c.id); c.phase = "tun"; c.t0 = now; c.on = true; overlay.classList.add("going");
+    }
+    var d = c.rm ? 220 : 820, uu = Math.min(1, (now - c.t0) / d);
+    if (c.rm) c.x = sstep(0, 1, uu);
+    else {
+      var bell = Math.pow(Math.sin(Math.PI * uu), 1.4), kn = Math.max(0, (uu - .28) / .72);
+      c.x = sstep(.36, .8, uu); c.zo = 1 - .45 * Math.pow(uu, 2.2); c.zn = 1 + .35 * Math.pow(1 - kn, 3); c.b = .16 * bell; c.v = .7 * bell;
+    }
+    if (uu >= 1) { tr = null; arrive(c.id, c.yaw, c.keepMap); overlay.classList.remove("going"); st.busy = false; }
+  }
   function travel(l) {                                 /* turn towards the link, approach it, arrive looking forward */
-    var y0 = st.yaw, dy = ((l.yaw - y0 + 540) % 360) - 180, p0 = st.pitch, f0 = st.fov, n = 0;
-    if (gy.on || isVR() || !gl) { show(l.to, l.yaw); return; }
-    (function step() {
-      n++; var k = n / 14; k = k * k * (3 - 2 * k);
-      st.yaw = y0 + dy * k; st.pitch = p0 * (1 - k); st.fov = f0 - 22 * k; dirty = true;
-      if (n < 14) requestAnimationFrame(step); else { st.fov = f0; show(l.to, l.yaw); }
-    })();
+    if (st.busy) return;
+    if (canFx()) fx(l.to, l.yaw, true); else show(l.to, l.yaw);
   }
   var mp = $("map"), ftabs = $("ftabs"), FL = T.floors || [], MAPS = [], curMap = null;
   function hasImg(k) { return IMG[k] !== undefined || (T._src || {})[k] !== undefined; }
@@ -314,32 +429,144 @@
     if (inCur && (keep || curMap.floor === floorOf(p))) return curMap;
     return here.filter(function (m) { return m.floor === floorOf(p); })[0] || (inCur ? curMap : here[0]);
   }
-  function drawMap(m) {
-    curMap = m; mp.innerHTML = ""; mp.style.backgroundImage = "";
-    getSrc(m.key, function (src) { if (src && curMap === m) mp.style.backgroundImage = "url(" + src + ")"; });
+  function buildMap(box, m, isBig) {                  /* dots (clickable) and compass of a map, in the small box or the full-screen one */
+    box.innerHTML = "";
     T.points.forEach(function (p) {
       var xy = posOn(p, m); if (!xy) return;
       var d = document.createElement("button"); d.type = "button"; d.className = "dot"; d.dataset.id = p.id; d.title = p.name; d.setAttribute("aria-label", p.name);
       d.style.left = (xy[0] * 100) + "%"; d.style.top = (xy[1] * 100) + "%";
       var c = colorOf(floorOf(p)); if (c) d.style.setProperty("--dc", c);
-      d.addEventListener("click", function () { show(p.id, undefined, false, true); });
-      mp.appendChild(d);
+      if (isBig) {
+        var s = document.createElement("span"); s.textContent = p.name; s.className = xy[0] > .75 ? "r" : xy[0] < .25 ? "l" : ""; d.appendChild(s);
+        d.addEventListener("click", function () { pickBig(p); });
+      } else d.addEventListener("click", function () { go(p.id, undefined, true); });
+      box.appendChild(d);
     });
     if (typeof m.north === "number") {
-      var c2 = document.createElement("div"); c2.className = "compass"; c2.textContent = "N"; c2.style.transform = "rotate(" + m.north + "deg)"; mp.appendChild(c2);
+      var c2 = document.createElement("div"); c2.className = "compass"; c2.textContent = "N"; c2.style.transform = "rotate(" + m.north + "deg)"; box.appendChild(c2);
     }
+  }
+  function drawMap(m) {
+    curMap = m; mp.style.backgroundImage = "";
+    getSrc(m.key, function (src) { if (src && curMap === m) mp.style.backgroundImage = "url(" + src + ")"; });
+    buildMap(mp, m, false);
     Array.prototype.forEach.call(ftabs.children, function (b) { b.classList.toggle("on", MAPS[+b.dataset.m] === m); });
+    if (big.open && !big.closing) renderBig();
     if (st.cur) setActive(st.cur);
   }
   if (MAPS.length) {
     MAPS.forEach(function (m, i) {
       var b = document.createElement("button"); b.type = "button"; b.dataset.m = i; b.textContent = m.name || T.title;
-      var c = colorOf(m.floor); if (c) b.style.borderBottom = "3px solid " + c;
+      var c = colorOf(m.floor); if (c) b.style.setProperty("--tc", c);
       b.addEventListener("click", function () { drawMap(m); }); ftabs.appendChild(b);
+      var b2 = document.createElement("button"); b2.type = "button"; b2.dataset.m = i; b2.textContent = m.name || T.title; b2.setAttribute("role", "tab");
+      if (c) b2.style.setProperty("--tc", c);
+      b2.addEventListener("click", function () { drawMap(m); }); $("mtabs").appendChild(b2);
     });
-    if (MAPS.length < 2) ftabs.style.display = "none";
+    if (MAPS.length < 2) { ftabs.style.display = "none"; $("mtabs").style.display = "none"; }
     drawMap(MAPS[0]);
-  } else { mp.style.display = "none"; ftabs.style.display = "none"; }
+  } else { $("mapwrap").style.display = "none"; ftabs.style.display = "none"; $("mapbtn").hidden = true; }
+
+  /* ---------- the map at full screen: it grows from the small map (transform/opacity only, on the GPU) and shrinks back into it ---------- */
+  var dims = {};
+  var mapov = $("mapov"), mbig = $("mapbig"), mstage = $("mapstage"), mtabs = $("mtabs"), mwrap = $("mapwrap");
+  function mapDims(m, cb) {                            /* aspect of the map picture, so it is shown whole */
+    if (dims[m.key]) return cb(dims[m.key]);
+    getSrc(m.key, function (src) {
+      if (!src) { dims[m.key] = 1.5; return cb(1.5); }
+      var im = new Image(); im.onload = function () { dims[m.key] = (im.naturalWidth / im.naturalHeight) || 1.5; cb(dims[m.key]); };
+      im.onerror = function () { dims[m.key] = 1.5; cb(1.5); }; im.src = src;
+    });
+  }
+  function fitBig() {
+    var cs = getComputedStyle(mstage), aw = mstage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+        ah = mstage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), asp = dims[curMap.key] || 1.5;
+    var w = Math.max(40, Math.min(aw, ah * asp)); mbig.style.width = w + "px"; mbig.style.height = (w / asp) + "px";
+    if (!big.anim.length) big.rect = mbig.getBoundingClientRect();
+    mtabs.classList.toggle("ovf", mtabs.scrollWidth > mtabs.clientWidth + 2);
+  }
+  function renderBig() {
+    var m = curMap;
+    mbig.style.backgroundImage = "";
+    getSrc(m.key, function (src) { if (src && curMap === m) mbig.style.backgroundImage = "url(" + src + ")"; });
+    buildMap(mbig, m, true);
+    Array.prototype.forEach.call(mtabs.children, function (b) {
+      var on = MAPS[+b.dataset.m] === m; b.classList.toggle("on", on); b.setAttribute("aria-selected", on);
+      if (on && mtabs.scrollWidth > mtabs.clientWidth) mtabs.scrollTo({ left: b.offsetLeft - (mtabs.clientWidth - b.offsetWidth) / 2, behavior: "auto" });
+    });
+    $("mapttl").textContent = MAPS.length < 2 && m.name && m.name !== "·" ? m.name : "";
+    mapDims(m, function () { if (big.open && curMap === m) fitBig(); });
+    if (st.cur) setActive(st.cur);
+  }
+  function srcRect() {                                 /* where the map shrinks to / grows from: the small map, else the bar button */
+    var W = window.innerWidth, H = window.innerHeight, els = [mp, $("mapbtn")];
+    for (var i = 0; i < els.length; i++) {
+      var e = els[i]; if (!e || e.offsetParent === null && getComputedStyle(e).position !== "fixed") continue;
+      var r = e.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      if (r.width > 8 && r.height > 8 && cx > 0 && cx < W && cy > 0 && cy < H) return r;
+    }
+    return null;
+  }
+  function tf(from, to) {
+    var sx = from.width / to.width, sy = from.height / to.height;
+    if (Math.abs(sx / sy - 1) > .08) sx = sy = Math.min(sx, sy);
+    return "translate(" + (from.left + from.width / 2 - to.left - to.width / 2) + "px," + (from.top + from.height / 2 - to.top - to.height / 2) + "px) scale(" + sx + "," + sy + ")";
+  }
+  function anim(el, kf, dur, ease, delay, fill) {
+    if (!el.animate) return null;
+    var a = el.animate(kf, { duration: dur, easing: ease, delay: delay || 0, fill: fill || "backwards" }); big.anim.push(a);
+    a.onfinish = a.oncancel = function () { var i = big.anim.indexOf(a); if (i >= 0) big.anim.splice(i, 1); if (!big.anim.length && big.open && !big.closing) fitBig(); };
+    return a;
+  }
+  function openBig(opener) {
+    if (!MAPS.length || big.open || isVR() || !st.cur) return;
+    var m = mapFor(byId[st.cur], false) || curMap; if (m !== curMap) drawMap(m);
+    big.open = true; big.closing = false; big.opener = opener || document.activeElement;
+    mapov.hidden = false; mapov.classList.add("pre"); mapov.classList.remove("closing");
+    renderBig();
+    mapDims(curMap, function () {
+      if (!big.open) return;
+      fitBig(); var to = big.rect, from = srcRect(), rm = reduced(), D = rm ? 160 : 420, E = "cubic-bezier(.2,.8,.2,1)";
+      mapov.classList.remove("pre");
+      mtabs.scrollLeft = 0; renderBig();
+      if (rm) anim(mbig, [{ opacity: 0 }, { opacity: 1 }], D, "ease-out");
+      else if (from) anim(mbig, [{ transform: tf(from, to) }, { transform: "none" }], D, E);
+      else anim(mbig, [{ transform: "scale(.88)", opacity: 0 }, { transform: "none", opacity: 1 }], D, E);
+      anim($("mapbg"), [{ opacity: 0 }, { opacity: 1 }], D, "ease-out");
+      if (!rm) anim($("maphead"), [{ opacity: 0, transform: "translateY(-10px)" }, { opacity: 1, transform: "none" }], D - 80, E, 80); else anim($("maphead"), [{ opacity: 0 }, { opacity: 1 }], D, "ease-out");
+      if (from && !rm) mwrap.classList.add("lift");
+      try { $("mapclose").focus({ preventScroll: true }); } catch (x) {}
+    });
+  }
+  function closeBig() {
+    if (!big.open || big.closing) return; big.closing = true; mapov.classList.add("closing");
+    var rm = reduced(), D = rm ? 140 : 340, E = "cubic-bezier(.4,0,.2,1)", to = big.rect || mbig.getBoundingClientRect(), from = srcRect(), cur = {};
+    [["m", mbig], ["b", $("mapbg")], ["h", $("maphead")]].forEach(function (e) { var s = getComputedStyle(e[1]); cur[e[0]] = { transform: s.transform, opacity: s.opacity }; });
+    big.anim.slice().forEach(function (a) { a.onfinish = a.oncancel = null; a.cancel(); }); big.anim = [];
+    if (from && !rm) mwrap.classList.add("lift");
+    function end() {
+      clearTimeout(big.timer); if (!big.closing) return;
+      big.open = big.closing = false; mapov.hidden = true; mapov.classList.remove("closing"); mwrap.classList.remove("lift");
+      big.anim.forEach(function (a) { a.onfinish = a.oncancel = null; a.cancel(); }); big.anim = []; mbig.innerHTML = "";
+      var o = big.opener; big.opener = null; try { if (o && o.focus && o.offsetParent !== null) o.focus({ preventScroll: true }); } catch (x) {}
+    }
+    var last;
+    if (rm) last = anim(mbig, [{ opacity: cur.m.opacity }, { opacity: 0 }], D, "ease-in", 0, "forwards");
+    else if (from) last = anim(mbig, [{ transform: cur.m.transform }, { transform: tf(from, to) }], D, E, 0, "forwards");
+    else last = anim(mbig, [{ transform: cur.m.transform, opacity: cur.m.opacity }, { transform: "scale(.88)", opacity: 0 }], D, E, 0, "forwards");
+    anim($("mapbg"), [{ opacity: cur.b.opacity }, { opacity: 0 }], D, "ease-in", 0, "forwards");
+    anim($("maphead"), [{ opacity: cur.h.opacity }, { opacity: 0 }], D * .6, "ease-in", 0, "forwards");
+    if (last) last.onfinish = end;
+    big.timer = setTimeout(end, D + 150);               /* also if animations are not delivered (hidden tab, old browser) */
+  }
+  function pickBig(p) {                                /* a point of the big map: it shrinks while the viewer travels there */
+    closeBig(); if (p.id !== st.cur) go(p.id, undefined, true);
+  }
+  $("mapbtn").addEventListener("click", function () { openBig(this); });
+  $("mapexp").addEventListener("click", function () { openBig(this); });
+  $("mapclose").addEventListener("click", closeBig);
+  mapov.addEventListener("click", function (e) { if (e.target === mapov || e.target.id === "mapbg" || e.target.id === "mapstage" || e.target.id === "maphead") closeBig(); });
+  window.addEventListener("resize", function () { if (big.open && !big.closing && !big.anim.length) fitBig(); });
   var lastFloor = null;
   T.points.forEach(function (p) {
     var fl = floorOf(p), li = document.createElement("li"), b = document.createElement("button");
@@ -352,7 +579,7 @@
       });
       $("plist").appendChild(h);
     }
-    b.type = "button"; b.dataset.id = p.id; b.textContent = p.name; b.addEventListener("click", function () { show(p.id); });
+    b.type = "button"; b.dataset.id = p.id; b.textContent = p.name; b.addEventListener("click", function () { go(p.id); });
     li.appendChild(b); $("plist").appendChild(li);
   });
   $("ptitle").textContent = T.title; $("psub").textContent = T.subtitle || ""; $("pinfo").textContent = T.info || "";
@@ -382,7 +609,7 @@
   $("gyro").addEventListener("click", function () { if (gy.on) gyroOff(); else gyroOn(); });
   function vrOn() {
     function enter() {
-      document.body.classList.add("vr", "side-off"); dirty = true;
+      document.body.classList.add("vr", "side-off"); dirty = true; if (big.open) { big.closing = true; mapov.hidden = true; big.open = big.closing = false; mwrap.classList.remove("lift"); }
       var el = document.documentElement; if (el.requestFullscreen) el.requestFullscreen().catch(function () {});
       try { screen.orientation.lock("landscape").catch(function () {}); } catch (x) {}
       try { navigator.wakeLock.request("screen").catch(function () {}); } catch (x) {}
@@ -405,7 +632,7 @@
     if (!xr.s) return; xr.s.requestAnimationFrame(xrFrame);
     var pose = frame.getViewerPose(xr.ref); if (!pose || !st.cur || !st.tex[st.cur]) return;
     gl.bindFramebuffer(gl.FRAMEBUFFER, xr.layer.framebuffer); gl.bindTexture(gl.TEXTURE_2D, st.tex[st.cur]);
-    gl.uniform1i(U.t, 0); gl.uniform1f(U.K, 0); setLinkUniforms(true);
+    gl.uniform1i(U.t, 0); gl.uniform1f(U.A, 0); gl.uniform1f(U.K, 0); setLinkUniforms(true);
     var o = xr.off * D2R, first = null;
     pose.views.forEach(function (v) {
       var q = v.transform.orientation, vp = xr.layer.getViewport(v), P = v.projectionMatrix;
@@ -438,7 +665,7 @@
     if (ok) { $("xrbtn").hidden = false; $("xrbtn").addEventListener("click", function () { if (xr.s) xr.s.end(); else xrOn(); }); }
   }).catch(function () {});
 
-  window.TOURTEST = { gyroOn: gyroOn, vrOn: vrOn, vrOff: vrOff, onOri: onOri, gy: gy, show: show };
+  window.TOURTEST = { gyroOn: gyroOn, vrOn: vrOn, vrOff: vrOff, onOri: onOri, gy: gy, show: show, go: go, clean: function (h) { var d = document.createElement("div"); d.appendChild(cleanHtml(h)); return d.innerHTML; }, openMap: openBig, closeMap: closeBig, big: big };
   var hash = ""; try { hash = decodeURIComponent(location.hash.slice(1)); } catch (x) {}
   var startId = byId[hash] ? hash : (byId[T.start] ? T.start : T.points[0].id);
   show(startId, byId[hash] || !T.start_yaw ? undefined : T.start_yaw, true);

@@ -44,7 +44,7 @@ def test_click_on_a_painted_face_makes_a_material_label_in_one_step(made):
     assert len(app.history.undo_stack) == n + 1
     (a,) = L.labels(app.scene)
     assert (a["text"], a["icon"], a["pos"]) == ("Oak", "material", [1.0, 2.0, 0.0])
-    assert panel.labels.list.count() == 1 and panel.labels.text.text() == "Oak"
+    assert panel.labels.list.count() == 1 and panel.labels.text.toPlainText() == "Oak"
     app.history.undo()
     panel.refresh()
     assert L.labels(app.scene) == [] and panel.labels.list.count() == 0
@@ -68,8 +68,8 @@ def test_edit_text_icon_show_remove(made):
     panel, app = made
     click(panel, app, app.scene.groups[0].mesh.faces[1], world=(4.0, 0.0, 1.5))
     lc = panel.labels
-    lc.text.setText("Lime plaster")
-    lc.text.editingFinished.emit()
+    lc.text.setPlainText("Lime plaster")
+    lc.text.committed.emit()
     lc.icon_box.setCurrentIndex(lc.icon_box.findData("door"))
     lc.icon_box.activated.emit(lc.icon_box.currentIndex())
     a = L.labels(app.scene)[0]
@@ -108,3 +108,8 @@ def test_markers_draw(made):
     panel.show()
     panel.labels._draw_markers(app.viewport, p)
     p.end()
+
+
+def test_the_card_fits_the_narrow_tray(made):
+    panel, _ = made
+    assert panel.labels.card.minimumSizeHint().width() <= 226

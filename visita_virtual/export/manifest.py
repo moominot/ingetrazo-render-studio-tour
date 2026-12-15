@@ -167,6 +167,8 @@ def validate_manifest(manifest, assets=None) -> list[dict]:
                 bad("tag_angles", f"Point {pid!r}: {f} needs a numeric 'yaw' and a 'pitch' between -90 and 90.", point=pid, field=f)
             if not isinstance(t.get("text", ""), str):
                 bad("not_text", f"Point {pid!r}: {f} 'text' must be text.", point=pid, field=f)
+            if "html" in t and t["html"] is not None and not isinstance(t["html"], str):
+                bad("tag_html", f"Point {pid!r}: {f} 'html' must be text (cleaned HTML, see docs/FORMAT.md).", point=pid, field=f)
             if t.get("icon") is not None and t["icon"] not in TAG_ICONS:
                 bad("tag_icon", f"Point {pid!r}: {f} icon {t['icon']!r} unknown; use one of {', '.join(TAG_ICONS)}.", point=pid, field=f)
 

@@ -136,6 +136,23 @@ def _floor(p, ink):                           # stacked slabs (floors)
         _poly(p, [(6, y + 6), (24, y), (42, y + 6), (24, y + 12)], 40 + 25 * k)
 
 
+def _add_zone(p, ink):                        # stacked slabs with a plus
+    for k, y in enumerate((30, 20)):
+        _poly(p, [(4, y + 6), (20, y), (36, y + 6), (20, y + 12)], 40 + 25 * k)
+    p.save()
+    p.setPen(_pen(_accent(), 4.0))
+    _line(p, (34, 10), (44, 10))
+    _line(p, (39, 5), (39, 15))
+    p.restore()
+
+
+def _edit(p, ink):                            # a pencil
+    _poly(p, [(10, 38), (12, 28), (32, 8), (40, 16), (20, 36)], 60)
+    _line(p, (27, 13), (35, 21))
+    _line(p, (10, 38), (20, 36))
+    _dot(p, 11, 37, 2.5)
+
+
 def _export(p, ink):                          # a page with an arrow out
     _poly(p, [(9, 6), (30, 6), (38, 14), (38, 42), (9, 42)], 50)
     _line(p, (30, 6), (30, 14), (38, 14))
@@ -350,7 +367,7 @@ _DRAW = {
     "add_point": _add_point, "look": _look, "move": _move,
     "remove": _remove, "light": _light, "update": _update,
     "generate": _generate, "cancel": _cancel, "open_file": _open_file,
-    "make_map": _make_map, "floor": _floor,
+    "make_map": _make_map, "floor": _floor, "add_zone": _add_zone, "edit": _edit,
     "label": _label, "add_label": _add_label,
     "tag_info": _t_info, "tag_material": _t_material, "tag_door": _t_door, "tag_window": _t_window,
     "tag_light": _t_light, "tag_plant": _t_plant, "tag_stairs": _t_stairs, "tag_star": _t_star,
@@ -375,7 +392,7 @@ class _Engine(QIconEngine):
         draw = _DRAW.get(self._key)
         if draw is None:
             return
-        ink = _ink()
+        ink = _ink() if mode != QIcon.Selected else QColor(255, 255, 255)        # on a selected row: the row's own white
         painter.save()
         if mode == QIcon.Disabled:
             painter.setOpacity(painter.opacity() * 0.35)      # all of it, the accent too: half of it lit looked usable

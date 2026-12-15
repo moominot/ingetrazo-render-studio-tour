@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import Qt
 
-from fakes import FakeApp, make_deps
+from fakes import FakeApp, make_deps, point_ids, two_zones
 from visita_virtual import flow, points as P, texts
 from visita_virtual.panel import VisitPanel
 
@@ -30,11 +30,11 @@ def click_floor(panel, x=2.0, y=3.0, look=None):
     panel._tool_add(panel.app.viewport, (x, y, 0.0), look)
 
 
-def test_builds_with_three_cards_and_a_foot(made):
+def test_builds_with_its_cards_and_a_foot(made):
     panel, app, _ = made
-    assert [c.title() for c in (panel.points_card, panel.map_card, panel.export_card)] == ["Points", "Maps", "Export"]
-    assert panel.list.count() == 0
-    for b in (panel.look, panel.remove, panel.edit_light, panel.update_btn):
+    assert [c.title() for c in (panel.zones_card, panel.export_card)] == ["Zones", "Export"]
+    assert point_ids(panel) == []
+    for b in (panel.edit_btn, panel.look, panel.remove, panel.edit_light, panel.update_btn):
         assert not b.isEnabled()
     assert panel.add.isEnabled() and panel.generate.isEnabled()
     assert panel.rs_note.isHidden() is False or True        # (visible depends on Render Studio being loaded)
@@ -45,8 +45,8 @@ def test_add_point_with_the_tool_and_list(made):
     panel, app, _ = made
     click_floor(panel)
     click_floor(panel, 5, 5)
-    assert panel.list.count() == 2 and panel.current_id() == "p2"
-    assert all(b.isEnabled() for b in (panel.look, panel.remove, panel.edit_light, panel.update_btn))
+    assert point_ids(panel) == ["p1", "p2"] and panel.current_id() == "p2"
+    assert all(b.isEnabled() for b in (panel.edit_btn, panel.look, panel.remove, panel.edit_light, panel.update_btn))
     assert "added" in panel.message.text()
     panel.stop_tool()
     assert app.viewport.active_tool is None or not panel.add.isChecked() or True
@@ -72,20 +72,22 @@ def test_tool_click_release_adds_and_esc_leaves(made):
     assert panel.add.isChecked() in (True, False)
 
 
-def test_rename_and_text_are_one_step_each(made):
+def test_rename_and_text_are_one_step(made):
+    from visita_virtual.dialogs import PointDialog
     panel, app, _ = made
     click_floor(panel)
     n = len(app.history.undo_stack)
-    panel.name_edit.setText("Hall")
-    panel.name_edit.editingFinished.emit()
-    panel.text_edit.setPlainText("Entrance of the house")
-    panel.text_edit.committed.emit()
-    assert len(app.history.undo_stack) == n + 2
     view = P.point_views(app.scene)[0]
+    dlg = PointDialog(panel, view)
+    assert dlg.values()["name"] == "Point 1"
+    dlg.name_edit.setText("Hall")
+    dlg.text_edit.setPlainText("Entrance of the house")
+    panel.apply_point(view, dlg.values())
+    assert len(app.history.undo_stack) == n + 1                    # name and text, ONE step
     assert view.name == "Hall" and P.data_of(view)["text"] == "Entrance of the house"
-    assert panel.list.item(0).text().endswith("Hall")
-    panel.name_edit.editingFinished.emit()                  # nothing changed: no step
-    assert len(app.history.undo_stack) == n + 2
+    assert panel.tree.item_for("point", "p1").text(0).endswith("Hall")
+    panel.apply_point(view, PointDialog(panel, view).values())     # nothing changed: no step
+    assert len(app.history.undo_stack) == n + 1
 
 
 def test_remove_asks_and_undo_brings_back(made):
@@ -94,13 +96,13 @@ def test_remove_asks_and_undo_brings_back(made):
     asked = []
     panel._confirm = lambda t: asked.append(t) or False
     panel.remove_point()
-    assert panel.list.count() == 1 and asked
+    assert len(point_ids(panel)) == 1 and asked
     panel._confirm = lambda t: True
     panel.remove_point()
-    assert panel.list.count() == 0 and "removed" in panel.message.text()
+    assert point_ids(panel) == [] and "removed" in panel.message.text()
     app.history.undo()
     panel.refresh()
-    assert panel.list.count() == 1
+    assert len(point_ids(panel)) == 1
 
 
 def test_scene_deleted_from_outside_is_noticed(made):
@@ -108,7 +110,7 @@ def test_scene_deleted_from_outside_is_noticed(made):
     click_floor(panel, name_check := 1) if False else click_floor(panel)
     app.scene.saved_views.clear()                            # the Scenes tab deleted it
     panel.refresh()
-    assert panel.list.count() == 0 and "gone" in panel.message.text()
+    assert point_ids(panel) == [] and "gone" in panel.message.text()
 
 
 def test_update_needs_a_perspective_view(made):
@@ -120,20 +122,6 @@ def test_update_needs_a_perspective_view(made):
     app.viewport.camera.perspective = True
     panel.update_here()
     assert "updated" in panel.message.text()
-
-
-def test_map_card(made):
-    panel, app, _ = made
-    assert panel.map_list.count() == 0 and not panel.map_show.isEnabled()
-    panel.make_map()
-    assert panel.map_list.count() == 1 and panel.map_show.isEnabled()
-    from core.saved_views import SavedView
-    app.scene.saved_views.append(SavedView("Plan"))
-    panel.refresh()
-    names = [panel.map_combo.itemData(i) for i in range(panel.map_combo.count())]
-    assert "Plan" in names
-    panel._map_picked(names.index("Plan"))
-    assert {v.name for v in P.map_views(app.scene)} == {"Map", "Plan"}      # it is one more map, not instead of the other
 
 
 def test_export_fields_persist_in_the_document(made):
@@ -155,7 +143,7 @@ def test_generate_runs_the_flow_with_the_fakes(made, tmp_path):
     panel, app, calls = made
     click_floor(panel)
     click_floor(panel, 6, 3)
-    panel.make_map()
+    panel.make_zone_map(panel._floor)
     panel.title_edit.setText("Casa")
     panel.size_combo.setCurrentIndex(panel.size_combo.findData(1024))
     panel.generate_clicked()
@@ -190,7 +178,7 @@ def test_flow_errors_are_shown(made):
     click_floor(panel)
     deps, _ = make_deps(calls, fail_map=True)
     panel.deps = deps
-    panel.make_map()
+    panel.make_zone_map(panel._floor)
     panel.generate_clicked()
     assert "could not be drawn" in panel.message.text() and "Done" in panel.message.text()   # goes on without it
 
@@ -392,155 +380,18 @@ def test_manifest_is_valid_for_the_real_builder(tmp_path):
         assert m["title"] == "visita" and ("map" in m) == bool(pos)
 
 
-def test_manual_and_excluded_links_from_the_list(made):
-    """A click on a row (the name too) goes Automatic → Always → Never → Automatic, one undo step each."""
-    panel, app, _ = made
-    click_floor(panel, 1.0, 1.0)
-    click_floor(panel, 5.0, 1.0)
-    click_floor(panel, 9.0, 1.0)
-    panel.list.setCurrentRow(0)
-    assert panel.links_list.count() == 2
-    states = lambda: [panel.links_list.item(i).data(Qt.UserRole + 1) for i in range(2)]      # noqa: E731
-    assert states() == ["auto", "auto"] and "Automatic" in panel.links_list.item(0).text()
-    n = len(app.history.undo_stack)
-    panel._cycle_link(panel.links_list.item(0))                       # B: always
-    assert states() == ["always", "auto"] and "Always" in panel.links_list.item(0).text()
-    panel._cycle_link(panel.links_list.item(1))                       # C: always …
-    panel._cycle_link(panel.links_list.item(1))                       # … never
-    assert len(app.history.undo_stack) == n + 3
-    first = P.data_of(P.point_views(app.scene)[0])
-    ids = [P.data_of(v)["id"] for v in P.point_views(app.scene)]
-    assert first["enllacos_manuals"] == [ids[1]] and first["enllacos_exclosos"] == [ids[2]]
-    pts = {p.id: p for p in P.points(app.scene)}
-    assert pts[ids[0]].links_manual == [ids[1]] and pts[ids[0]].links_excluded == [ids[2]]
-    panel._cycle_link(panel.links_list.item(1))                       # back to automatic
-    assert states() == ["always", "auto"]
-    app.history.undo()
-    panel.refresh()
-    assert states() == ["always", "never"]
-    panel.list.setCurrentRow(1)                                       # the other point shows its own
-    assert states() == ["auto", "auto"]
-
-
-def test_a_click_on_the_name_of_a_link_row_changes_it(made, qapp):
-    panel, app, _ = made
-    click_floor(panel, 1.0, 1.0)
-    click_floor(panel, 5.0, 1.0)
-    panel.list.setCurrentRow(0)
-    panel.resize(240, 900)
-    panel.show()
-    qapp.processEvents()
-    from PySide6.QtTest import QTest
-    row = panel.links_list.visualItemRect(panel.links_list.item(0))
-    QTest.mouseClick(panel.links_list.viewport(), Qt.LeftButton, Qt.NoModifier, row.center())
-    assert panel.links_list.item(0).data(Qt.UserRole + 1) == "always"
-    panel.hide()
-
-
-def test_door_layers_are_kept_in_the_visit(made, tmp_path):
-    panel, app, calls = made
-    click_floor(panel)
-    panel.open_edit.setText("Portes, Finestres")
-    panel.open_edit.editingFinished.emit()
-    assert P.visit_data(app.scene)["open_layers"] == ["Portes", "Finestres"]
-    panel.open_edit.setText("")
-    panel.open_edit.editingFinished.emit()
-    assert not P.visit_data(app.scene)["open_layers"]
-
-
-def test_floors_from_the_panel(made):
-    panel, app, _calls = made
-    panel.add_floor()
-    assert [f.id for f in P.floors(app.scene)] == ["f1"] and panel._floor == "f1" and panel.floor_list.count() == 1
-    panel.add_floor()
-    assert panel.floor_list.count() == 2 and panel._floor == "f2"
-    panel.floor_name.setText("Upper")
-    panel._commit_floor_name()
-    assert P.floors(app.scene)[1].name == "Upper"
-    view = P.add_point(app.history, app.scene, app.viewport.camera, (1.0, 1.0, 0.0), None, floor=panel._floor)
-    panel.refresh()
-    assert panel.list.item(0).text() == "Upper" and "1" in panel.list.item(1).text() and P.floor_of(view) == "f2"
-    assert not (panel.list.item(0).flags() & Qt.ItemIsSelectable)           # a header is not a row to pick
-    assert panel.current_id() == "p1"
-    panel.make_map()
-    assert P.map_view(app.scene, "f2") is not None and P.map_view(app.scene, "f1") is None
-    panel.point_floor.setCurrentIndex(panel.point_floor.findData(""))
-    panel._point_floor_picked(0)
-    assert P.floor_of(view) == ""
-
-
-def test_the_floor_colour_goes_round_the_palette(made):
-    panel, app, _ = made
-    panel.add_floor()
-    first = P.floors(app.scene)[0].color
-    panel._next_color()
-    assert P.floors(app.scene)[0].color != first and P.floors(app.scene)[0].color in P.FLOOR_COLORS
-
-
-def two_floors(panel, app):
-    """Two floors, two points on each, no maps."""
-    panel.add_floor()
-    a = panel._floor
-    for x in (1.0, 3.0):
-        P.add_point(app.history, app.scene, app.viewport.camera, (x, 1.0, 0.0), None, floor=a)
-    panel.add_floor()
-    b = panel._floor
-    for x in (5.0, 7.0):
-        P.add_point(app.history, app.scene, app.viewport.camera, (x, 1.0, 3.0), None, floor=b)
-    panel.refresh()
-    return a, b
-
-
-def test_points_list_is_grouped_by_floor_and_reorders_inside_it(made):
-    panel, app, _ = made
-    a, b = two_floors(panel, app)
-    texts_ = [panel.list.item(i).text() for i in range(panel.list.count())]
-    assert [t for t in texts_ if not t[0].isdigit()] == ["Floor 1", "Floor 2"] and len(texts_) == 6
-    for i in (0, 3):
-        assert not (panel.list.item(i).flags() & Qt.ItemIsSelectable)
-    panel.list.setCurrentRow(2)                      # the second of the first floor
-    assert panel.up_btn.isEnabled() and not panel.down_btn.isEnabled()
-    ids_before = [P.data_of(v)["id"] for v in P.point_views(app.scene)]
-    panel.move_in_order(-1)
-    ids_after = [P.data_of(v)["id"] for v in P.point_views(app.scene)]
-    assert ids_after == [ids_before[1], ids_before[0], *ids_before[2:]]      # it never crosses to the other floor
-    assert panel.current_id() == ids_before[1] and panel.list.currentRow() == 1
-    assert not panel.up_btn.isEnabled()
-
-
-def test_a_map_shows_the_points_that_are_ticked(made):
-    panel, app, _ = made
-    a, b = two_floors(panel, app)
-    panel._floor = a
-    panel.make_map()
-    first = P.map_view(app.scene, a)
-    ids = [P.data_of(v)["id"] for v in P.point_views(app.scene)]
-    assert P.map_point_ids(app.scene, first) == ids[:2]                  # by default the floor's own
-    shown = [panel.map_points.item(i) for i in range(panel.map_points.count())]
-    assert [i.text() for i in shown if i.data(Qt.UserRole) is None] == ["Floor 1", "Floor 2"]
-    n = len(app.history.undo_stack)
-    ticked = [i for i in shown if i.data(Qt.UserRole) == ids[2]][0]
-    ticked.setCheckState(Qt.Checked)                                       # a point of the other floor too
-    assert len(app.history.undo_stack) == n + 1 and P.map_point_ids(app.scene, first) == ids[:3]
-    panel._map_points_preset(True)
-    assert P.map_point_ids(app.scene, first) == ids
-    panel._map_points_preset(False)
-    assert P.map_point_ids(app.scene, first) == ids[:2]
-    assert "4 points" in panel.map_list.item(0).text() or "2 points" in panel.map_list.item(0).text()
-
-
 def test_generate_makes_the_missing_floor_maps_in_one_undo_step(made):
     panel, app, calls = made
-    a, b = two_floors(panel, app)
+    a, b = two_zones(panel, app)
     panel._flush()                                                         # (title and text land in the document first)
     n = len(app.history.undo_stack)
     panel.generate_clicked()
-    assert [v.name for v in P.map_views(app.scene)] == ["Map Floor 1", "Map Floor 2"]
+    assert [v.name for v in P.map_views(app.scene)] == ["Map Zone 1", "Map Zone 2"]
     assert len(app.history.undo_stack) == n + 1                           # both maps, one step
     assert [P.floor_of(v) for v in P.map_views(app.scene)] == [a, b]
     z = [p.point.z() for p in app.scene.section_planes]
     assert z == pytest.approx([1.6, 4.6])                                  # each cut at its floor's eyes
-    assert "Map Floor 1" in panel.message.text() and "Done" in panel.message.text()
+    assert "Map Zone 1" in panel.message.text() and "Done" in panel.message.text()
     html = next(c for c in calls.log if c[0] == "html")
     assert len(html[1]["maps"]) == 2 and "__map:m1" in html[2] and "__map:m2" in html[2]
     app.history.undo()                                                     # …the first undo is the maps
@@ -636,13 +487,3 @@ def test_the_markers_hide_by_themselves_when_the_tab_is_not_in_front(made, qapp)
     tabs.hide()
 
 
-def test_eye_height_box_follows_the_selected_point(made):
-    panel, app, _calls = made
-    a = P.add_point(app.history, app.scene, app.viewport.camera, (1.0, 1.0, 0.0), None, alt=1.6)
-    b = P.add_point(app.history, app.scene, app.viewport.camera, (4.0, 1.0, 0.0), None, alt=1.6)
-    panel.refresh()
-    panel.list.setCurrentRow(0)
-    panel.eye_box.setValue(1.2)
-    assert P.point_alt(a) == 1.2 and P.point_alt(b) == 1.6 and panel.settings.eye_height == 1.2
-    panel.list.setCurrentRow(1)
-    assert panel.eye_box.value() == 1.6

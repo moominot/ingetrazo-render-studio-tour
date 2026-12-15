@@ -1,4 +1,6 @@
-# Plantes, mapes i punts — pla (15-12-2026)
+# Zones, mapes i punts — pla (15-12-2026; zones i arbre: 16-12-2026)
+
+> **Vocabulari:** a la interfície (ca/es/en) les «plantes» es diuen **zones**. Al format (`floors`, `floor`), al manifest i al codi intern es manté `floor`. On aquest document diu «planta», llegiu «zona».
 
 Punt de partida: la primera versió de plantes (commit e59c3ba). Aquest pla recull el que es va veure en provar-la.
 
@@ -43,12 +45,15 @@ Es mantenen `map`, `floors`, `__map`, `__map:<idPlanta>`, `points[].map`, `point
 - Visor: en anar a un punt, canvia al mapa de **la planta del punt** si el mapa actual no és d'ella (o no el conté); un clic en un punt del mapa no el canvia. Clicar la capçalera d'una planta de la llista mostra el seu primer mapa. Pestanyes = mapes, amb una ratlla del color de la planta.
 - Validació nova: `maps_invalid`, `map_duplicate`, `map_floor_unknown`, `pos_invalid`, `map_unknown`; els codis antics no canvien.
 
-## 5. Tauler
+## 5. Tauler (arbre de zones, 16-12)
 
-Targeta **Punts**: llista agrupada per planta (capçaleres no seleccionables, xip de color), botons amunt/avall (dins la planta; `points.move_in_order`), formulari amb **un** desplegable «Planta». Llista d'**enllaços** nova: cada fila un altre punt, icona + «Automàtic / Sempre / Mai»; clic a la fila (nom inclòs) fa el cicle Automàtic → Sempre → Mai; un pas d'undo per canvi; llegenda al quadre d'ajuda.
+Una sola targeta **Zones** amb un **arbre** (`zone_tree.py`): cada zona és una fila de primer nivell (xip de color, nom en negreta) i els seus punts pengen de la zona. Una zona implícita **«Sense zona»** hi surt només quan hi ha punts orfes (no es pot reanomenar, treure ni arrossegar; sí que s'hi pot deixar un punt i té botó de mapa: el mapa de la visita sense zones).
 
-Targeta **Plantes**: llista (xip + nom + «N punts · M mapes»), nom editable, color (clic = següent de la paleta), Nova / Treure.
-Targeta **Mapes**: llista de mapes, Fer mapa (a la planta triada) / Fes servir una altra escena / Mostra / Deixa de ser mapa, i els punts amb caselles.
+- **Columna del mapa** (la de la dreta). A una **zona** és el botó de mapa: obre un menú (mostra el mapa, «fes un mapa isomètric» tallat a l'alçada d'ull dels punts de la zona, «fes servir una escena» existent, mapa amb tots els punts / només els de la zona, deixa de ser mapa); fer o triar un mapa també el mostra al 3D. A un **punt** és la icona de mapa **encesa o apagada**: diu si surt al mapa de **la zona amb què es treballa** (la seleccionada, o la del punt triat). Els punts de la pròpia zona surten per defecte; un clic en la icona d'un punt d'una altra zona l'encén (isomètrica translúcida amb tots, una secció…). És `toggle_map_point` i les dades de sempre (`punts` de l'escena de mapa): un clic, un pas d'undo, sense canviar la selecció. Un punt que entra en una zona surt als mapes d'aquella zona que llisten els punts un a un.
+- **Botons** sota l'arbre (només icones, amb quadre d'ajuda): nova zona, edita, mostra (l'ull del punt o el mapa de la zona), elimina (punt o zona; en una zona, les escenes es queden sense zona), interruptor dels marcadors al 3D. Al peu: Edita la llum, Actualitza el punt, Afegeix punt (a la zona seleccionada), Genera.
+- **Edita** (o doble clic en un punt) obre un **modal** amb tot el que abans eren camps escampats: nom, zona (desplegable), alçada d'ull, text, llista d'enllaços des del punt (clic: Automàtic → Sempre → Mai) i portes (ajust de tota la visita). Res no canvia fins a «D'acord», i llavors és **un sol pas d'undo** (`points.edit_point`). La zona té el seu modal (nom i color; `points.edit_floor`); el nom també s'edita en tros amb doble clic.
+- **Arrossegar i deixar anar** (substitueix amunt/avall; Alt+Amunt/Avall continuen movent la selecció): un punt dins la seva zona, a una altra zona (en canvia la zona i en mou l'escena a la carpeta de la zona nova) o a «Sense zona»; una zona sencera (canvia l'ordre de zones i, per tant, de punts, de mapes, de pestanyes a l'HTML i del manifest). Cada drop és **un pas d'undo** (`points.move_point`, `points.move_floor`). L'arbre **mai no mou files per si sol**: el drop només diu «aquest node, a aquella zona, en aquest lloc»; el tauler canvia el document i torna a mostrar l'arbre des d'ell (`ZoneTree.moved`), de manera que no hi ha dades ressincronitzades ni files que desapareguin. La mateixa regla (`ZoneTree.drop_target`) decideix on cau i dibuixa la ratlla que ho diu.
+- **Punt d'inserció per a les etiquetes:** la targeta «Etiquetes» (`labels_panel.py`) és entre la targeta Zones i Exporta, sense canvis.
 
 ## 6. Modal
 

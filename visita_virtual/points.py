@@ -339,6 +339,7 @@ def add_point(history, scene, camera, base, look_at=None, alt=DEFAULT_EYE, name=
         sc.saved_views.append(view)
         _ensure_folder(sc)
         _put_data(sc, order=[*visit_data(sc).get("order", []), pid])
+        _join_zone_maps(sc, view)
         made.append(view)
 
     return made[0] if run(history, mutate) and made else None
@@ -472,7 +473,7 @@ def _new_map(sc, camera, floor, eye_z, alt, style, name):
             sc.bump_sections()
     except Exception:  # noqa: BLE001 - no sections in this IngeTrazo: the map goes without the cut
         pass
-    label = name or (tr("Map") if not floor else tr("Map {floor}", floor=_floor_name(sc, floor)))
+    label = name or (tr("Map") if not floor else tr("Map {zone}", zone=_floor_name(sc, floor)))
     view = SavedView.capture(unique_scene_name(sc, label), sc, cam, style)
     view.folder = floor_folder(sc, floor)
     _set_extras(view, mapa=True, planta=floor, mid=_next_map_id(sc))
@@ -571,7 +572,7 @@ def add_floor(history, scene, name=None) -> str:
         while f"f{n}" in taken:
             n += 1
         fid = f"f{n}"
-        label = (name or "").strip() or tr("Floor {n}", n=len(taken) + 1)
+        label = (name or "").strip() or tr("Zone {n}", n=len(taken) + 1)
         folder = SF.add_folder(sc, label, parent=FOLDER)
         _put_data(sc, floors=[*visit_data(sc).get("floors", []), {"id": fid, "name": label, "folder": folder}])
         made.append(fid)
@@ -630,9 +631,156 @@ def remove_floor(history, scene, floor: str) -> bool:
 
 
 def set_point_floor(history, scene, view, floor: str) -> bool:
-    """The point goes to a floor (its scene moves to the floor's folder)."""
-    def mutate(sc):
+    """The point goes to a floor, at the end of it (its scene moves to the floor's folder)."""
+    if floor_of(view) == floor:
+        return True
+    return move_point(history, scene, view, floor)
+
+
+def _join_zone_maps(sc, view) -> None:
+    """A point that enters a floor shows on that floor's maps that list their points one by one (a map left on its default
+    already shows the floor's points)."""
+    pid, floor = data_of(view).get("id"), floor_of(view)
+    for m in sc.saved_views:
+        d = data_of(m)
+        if is_map(m) and floor_of(m) == floor and isinstance(d.get("punts"), list) and not d.get("tots") \
+                and pid not in d["punts"]:
+            _set_extras(m, punts=[*d["punts"], pid])
+
+
+def _layout(sc) -> dict:
+    """``{floor id or "": [point ids]}`` in the visit's order (a point of a floor that is gone counts as without floor)."""
+    known = {f.id for f in floors(sc)}
+    lay = {f: [] for f in [*[f.id for f in floors(sc)], ""]}
+    for v in point_views(sc):
+        lay[floor_of(v) if floor_of(v) in known else ""].append(data_of(v).get("id"))
+    return lay
+
+
+def _place(sc, view, floor: str, index=None) -> None:
+    """Inside a mutation: the point goes to ``floor`` at ``index`` (``None``: the end); its scene follows to the floor's folder."""
+    pid = data_of(view).get("id")
+    lay = _layout(sc)
+    for ids in lay.values():
+        if pid in ids:
+            ids.remove(pid)
+    dest = lay.setdefault(floor, [])
+    dest.insert(len(dest) if index is None else max(0, min(int(index), len(dest))), pid)
+    if floor_of(view) != floor:
         _set_extras(view, planta=floor)
-        _move_to_folder(sc, view, floor_folder(sc, floor))
+        view.folder = floor_folder(sc, floor)
+        _join_zone_maps(sc, view)
         _ensure_folder(sc)
+    _put_data(sc, order=[i for ids in lay.values() for i in ids])
+
+
+def move_point(history, scene, view, floor: str, index=None) -> bool:
+    """Drag and drop of a point: to ``floor`` (``""``: none) at place ``index`` among that floor's points (``None``: the end),
+    its scene to the floor's folder. ONE undo step; ``False`` (no step) when nothing would change."""
+    pid = data_of(view).get("id")
+    lay = _layout(scene)
+    same = floor_of(view) == floor
+    if same:
+        ids = [i for i in lay.get(floor, []) if i != pid]
+        at = len(ids) if index is None else max(0, min(int(index), len(ids)))
+        ids.insert(at, pid)
+        if ids == lay.get(floor, []):
+            return False
+    return run(history, lambda sc: _place(sc, view, floor, index))
+
+
+def move_floor(history, scene, floor: str, index: int) -> bool:
+    """Drag and drop of a floor: it goes to place ``index`` among the floors (so do its points, its maps, the tabs of the page
+    and the order of the manifest). ONE undo step; ``False`` when nothing changes."""
+    items = visit_data(scene).get("floors", [])
+    ids = [f.get("id") for f in items]
+    if floor not in ids:
+        return False
+    rest = [i for i in ids if i != floor]
+    rest.insert(max(0, min(int(index), len(rest))), floor)
+    if rest == ids:
+        return False
+
+    def mutate(sc):
+        by = {f.get("id"): f for f in visit_data(sc).get("floors", [])}
+        _put_data(sc, floors=[by[i] for i in rest if i in by])
+    return run(history, mutate)
+
+
+KEEP = object()          # «leave it as it is» for the optional fields of :func:`edit_point`
+
+
+def edit_point(history, scene, view, name=None, text=None, floor=None, alt=None, links_manual=None, links_excluded=None,
+               open_layers=KEEP) -> bool:
+    """Everything the point's window can change (name, text, floor, eye height, links, the visit's door layers), as ONE undo
+    step. A field left ``None`` is not touched. ``False`` (no step) when nothing differs."""
+    d = data_of(view)
+    changes = []
+    if name is not None and name.strip() and name.strip() != (d.get("nom") or view.name):
+        changes.append("name")
+    if text is not None and text != (d.get("text") or ""):
+        changes.append("text")
+    if floor is not None and floor != floor_of(view):
+        changes.append("floor")
+    if alt is not None and abs(float(alt) - point_alt(view)) > 1e-9:
+        changes.append("alt")
+    if links_manual is not None and list(links_manual) != list(d.get("enllacos_manuals") or []):
+        changes.append("manual")
+    if links_excluded is not None and list(links_excluded) != list(d.get("enllacos_exclosos") or []):
+        changes.append("excluded")
+    if open_layers is not KEEP and (list(open_layers or []) != list(visit_data(scene).get("open_layers") or [])):
+        changes.append("doors")
+    if not changes:
+        return False
+
+    def mutate(sc):
+        fields = {}
+        if "name" in changes:
+            fields["nom"] = name.strip()
+            view.name = unique_scene_name(sc, name.strip())
+        if "text" in changes:
+            fields["text"] = text
+        if "manual" in changes:
+            fields["enllacos_manuals"] = list(links_manual)
+        if "excluded" in changes:
+            fields["enllacos_exclosos"] = list(links_excluded)
+        if "alt" in changes:
+            dz = float(alt) - point_alt(view)
+            state = view.camera_state()
+            x, y, z = state["target"]
+            state["target"] = (x, y, z + dz)
+            view.set_camera_state(state)
+            fields["alt_ull"] = float(alt)
+        if fields:
+            _set_extras(view, **fields)
+        if "floor" in changes:
+            _place(sc, view, floor)
+        if "doors" in changes:
+            _put_data(sc, open_layers=list(open_layers) if open_layers else None)
+
+    return run(history, mutate)
+
+
+def edit_floor(history, scene, floor: str, name=None, color=None) -> bool:
+    """A floor's name and colour in ONE undo step (``False``, no step, when nothing differs)."""
+    cur = next((f for f in floors(scene) if f.id == floor), None)
+    if cur is None:
+        return False
+    name = (name or "").strip() or None
+    if (name is None or name == cur.name) and (color is None or color == cur.color):
+        return False
+
+    def mutate(sc):
+        from core import scene_folders as SF
+        items = visit_data(sc).get("floors", [])
+        for f in items:
+            if f.get("id") != floor:
+                continue
+            if name is not None and name != f.get("name"):
+                f["name"] = name
+                if f.get("folder") and SF.rename_folder(sc, f["folder"], name):
+                    f["folder"] = name
+            if color is not None:
+                f["color"] = color
+        _put_data(sc, floors=items)
     return run(history, mutate)

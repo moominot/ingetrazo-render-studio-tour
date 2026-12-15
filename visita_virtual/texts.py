@@ -30,51 +30,17 @@ _TABLE = {
     "Exporting the model for «{name}»…": (
         "Exportant el model per a «{name}»…", "Exportando el modelo para «{name}»…"),
     # floors
-    "Floors": ("Plantes", "Plantas"),
-    "Floor {n}": ("Planta {n}", "Planta {n}"),
-    "Map {floor}": ("Mapa {floor}", "Mapa {floor}"),
-    "New floor": ("Planta nova", "Planta nueva"),
-    "Remove floor": ("Treu la planta", "Quita la planta"),
-    "Floor name": ("Nom de la planta", "Nombre de la planta"),
-    "No floors": ("Sense plantes", "Sin plantas"),
-    "No floor": ("Sense planta", "Sin planta"),
-    "The floor of the selected point.": ("La planta del punt seleccionat.", "La planta del punto seleccionado."),
-    "The floor could not be made.": ("No s'ha pogut fer la planta.", "No se ha podido hacer la planta."),
-    "Floor added. The points and the map you make now go to it.": (
-        "Planta afegida. Els punts i el mapa que facis ara hi aniran.",
-        "Planta añadida. Los puntos y el mapa que hagas ahora irán a ella."),
-    "Remove this floor? Its scenes stay, without a floor.": (
-        "Vols treure aquesta planta? Les escenes es queden, sense planta.",
-        "¿Quitar esta planta? Las escenas se quedan, sin planta."),
-    "Add a floor to the visit (a folder in the Scenes tab).": (
-        "Afegeix una planta a la visita (una carpeta a la pestanya Escenes).",
-        "Añade una planta a la visita (una carpeta en la pestaña Escenas)."),
-    "The floor goes; its scenes stay in «Visita virtual», without a floor.": (
-        "La planta se'n va; les escenes es queden a «Visita virtual», sense planta.",
-        "La planta se va; las escenas se quedan en «Visita virtual», sin planta."),
-    "The floor you work on: the points you add and the map you make go to it. A floor is a folder of scenes inside «Visita virtual», with its own map scene; the page gets a tab for each.": (
-        "La planta amb què treballes: els punts que afegeixes i el mapa que fas hi van. Una planta és una carpeta d'escenes dins «Visita virtual», amb la seva escena de mapa; la pàgina té una pestanya per a cadascuna.",
-        "La planta con la que trabajas: los puntos que añades y el mapa que haces van a ella. Una planta es una carpeta de escenas dentro de «Visita virtual», con su escena de mapa; la página tiene una pestaña para cada una."),
     # points
     "Points": ("Punts", "Puntos"),
-    "The points of the visit, in the order of the page. Each one is a scene in the folder «Visita virtual».": (
-        "Els punts de la visita, en l'ordre de la pàgina. Cadascun és una escena de la carpeta «Visita virtual».",
-        "Los puntos de la visita, en el orden de la página. Cada uno es una escena de la carpeta «Visita virtual»."),
     "Name": ("Nom", "Nombre"),
     "Point {n}": ("Punt {n}", "Punto {n}"),
     "Text shown with this view": ("Text que es mostra amb aquesta vista", "Texto que se muestra con esta vista"),
     "Eye height": ("Alçada d'ull", "Altura de ojo"),
-    "Eye height of the selected point, above its floor. The points you add next take it too.": (
-        "Alçada d'ull del punt seleccionat, sobre el seu terra. Els punts que afegeixis després la prendran.",
-        "Altura de ojo del punto seleccionado, sobre su suelo. Los puntos que añadas después la tomarán."),
     "Links from this point (click to change)": ("Enllaços des d'aquest punt (clica per canviar)", "Enlaces desde este punto (clic para cambiar)"),
     "Half ticked: automatic (the points seen from here). Ticked: always linked. Empty: never linked.": (
         "A mitges: automàtic (els punts que es veuen des d'aquí). Marcat: sempre enllaçat. Buit: mai enllaçat.",
         "A medias: automático (los puntos que se ven desde aquí). Marcado: siempre enlazado. Vacío: nunca enlazado."),
     "Automatic: BIM doors and layers named door, porta, puerta…": ("Automàtic: portes BIM i etiquetes que es diuen porta, door, puerta…", "Automático: puertas BIM y etiquetas llamadas porta, door, puerta…"),
-    "Extra layers the links see through, separated by commas (what is tagged IfcDoor in the BIM panel always is): a closed door is a way between two points, not a wall. The panoramas still show it.": (
-        "Etiquetes (capes) extra que els enllaços travessen, separades per comes (el que està marcat IfcDoor al tauler BIM sempre ho fa): una porta tancada és un pas entre dos punts, no una paret. Els panorames la continuen mostrant.",
-        "Etiquetas (capas) extra que los enlaces atraviesan, separadas por comas (lo marcado IfcDoor en el panel BIM siempre lo hace): una puerta cerrada es un paso entre dos puntos, no una pared. Los panoramas la siguen mostrando."),
     "Doors": ("Portes", "Puertas"),
     "Look from here": ("Mira des d'aquí", "Mira desde aquí"),
     "The 3D view goes to the eye of this point.": (
@@ -94,14 +60,6 @@ _TABLE = {
         "Render Studio no hi és: els punts es fan sense els seus ajustos (cel, llum, aspectes).",
         "Render Studio no está: los puntos se hacen sin sus ajustes (cielo, luz, aspectos)."),
     "Add point": ("Afegeix punt", "Añadir punto"),
-    "Click the floor of the model to put a point.": (
-        "Clica el terra del model per posar un punt.", "Pulsa el suelo del modelo para poner un punto."),
-    "Click the floor to put a point · drag to say where it looks · Esc = done": (
-        "Clica el terra per posar un punt · arrossega per dir cap on mira · Esc = fet",
-        "Pulsa el suelo para poner un punto · arrastra para decir hacia dónde mira · Esc = hecho"),
-    "Add a point of the virtual visit: click the floor.": (
-        "Afegeix un punt de la visita virtual: clica el terra.",
-        "Añade un punto de la visita virtual: pulsa el suelo."),
     "Edit light": ("Edita la llum", "Edita la luz"),
     "Go to the point and open Render Studio's preview from its eye. Set the sky and the light, then press "
     "Update point.": (
@@ -155,14 +113,7 @@ _TABLE = {
     "Map: {name}": ("Mapa: {name}", "Mapa: {name}"),
     "No map scene yet.": ("Encara no hi ha escena de mapa.", "Todavía no hay escena de mapa."),
     "Use another scene as the map.": ("Fes servir una altra escena com a mapa.", "Usa otra escena como mapa."),
-    "Use another scene…": ("Fes servir una altra escena…", "Usar otra escena…"),
-    "Make map": ("Crea el mapa", "Crear el mapa"),
-    "A scene seen from above in isometric, with the model cut at eye height.": (
-        "Una escena vista des de dalt en isomètric, amb el model tallat a l'alçada d'ull.",
-        "Una escena vista desde arriba en isométrico, con el modelo cortado a la altura de ojo."),
     "Show map": ("Mostra el mapa", "Mostrar el mapa"),
-    "The 3D view goes to the map scene.": (
-        "La vista 3D va a l'escena del mapa.", "La vista 3D va a la escena del mapa."),
     "Map scene «{name}» made: isometric, cut at eye height.": (
         "Escena de mapa «{name}» feta: isomètrica, tallada a l'alçada d'ull.",
         "Escena de mapa «{name}» hecha: isométrica, cortada a la altura de ojo."),
@@ -219,13 +170,6 @@ _TABLE = {
         "Sense enllaç amb la resta: {names}", "Sin enlace con el resto: {names}"),
     "The map could not be drawn: {error}": (
         "No s'ha pogut dibuixar el mapa: {error}", "No se ha podido dibujar el mapa: {error}"),
-    'Up': ('Amunt', 'Arriba'),
-    'Down': ('Avall', 'Abajo'),
-    'One place earlier in the order of its floor.': ("Una posició abans dins l'ordre de la seva planta.", 'Una posición antes en el orden de su planta.'),
-    'One place later in the order of its floor.': ("Una posició després dins l'ordre de la seva planta.", 'Una posición después en el orden de su planta.'),
-    'The points of the visit, floor by floor and in the order of the page. Each one is a scene in the folder «Visita virtual».': ("Els punts de la visita, planta per planta i en l'ordre de la pàgina. Cadascun és una escena de la carpeta «Visita virtual».", 'Los puntos de la visita, planta por planta y en el orden de la página. Cada uno es una escena de la carpeta «Visita virtual».'),
-    'Floor': ('Planta', 'Planta'),
-    "The floor this point belongs to: its scene goes to that floor's folder.": ("La planta d'aquest punt: la seva escena va a la carpeta d'aquesta planta.", 'La planta de este punto: su escena va a la carpeta de esa planta.'),
     'Links from here': ("Enllaços des d'aquí", 'Enlaces desde aquí'),
     'Click a point to change how it is linked from here: Automatic (a link when it is seen from here and not too far), Always (a link whatever is between) or Never.': ("Clica un punt per canviar com s'enllaça des d'aquí: Automàtic (hi ha enllaç si es veu des d'aquí i no és massa lluny), Sempre (enllaç passi el que passi) o Mai.", 'Pulsa un punto para cambiar cómo se enlaza desde aquí: Automático (hay enlace si se ve desde aquí y no está muy lejos), Siempre (enlace pase lo que pase) o Nunca.'),
     'Automatic': ('Automàtic', 'Automático'),
@@ -233,27 +177,13 @@ _TABLE = {
     'Never': ('Mai', 'Nunca'),
     '{d} m': ('{d} m', '{d} m'),
     '{d} m, too far': ('{d} m, massa lluny', '{d} m, demasiado lejos'),
-    'A floor is a folder of scenes inside «Visita virtual», with a colour: its points carry it everywhere. The page lists the points floor by floor.': ("Una planta és una carpeta d'escenes dins «Visita virtual», amb un color: els seus punts el porten a tot arreu. La pàgina llista els punts planta per planta.", 'Una planta es una carpeta de escenas dentro de «Visita virtual», con un color: sus puntos lo llevan a todas partes. La página lista los puntos planta por planta.'),
-    'Colour of the floor: click for the next one.': ('Color de la planta: clica per al següent.', 'Color de la planta: pulsa para el siguiente.'),
-    'A map is a scene (isometric, a section, see-through…) that the page draws the points on. A floor can have several; each shows the points ticked below.': ("Un mapa és una escena (isomètrica, una secció, translúcida…) on la pàgina dibuixa els punts. Una planta en pot tenir més d'un; cadascun mostra els punts marcats a sota.", 'Un mapa es una escena (isométrica, una sección, translúcida…) donde la página dibuja los puntos. Una planta puede tener más de uno; cada uno muestra los puntos marcados abajo.'),
-    'A scene seen from above in isometric, with the model cut at eye height; it goes to the selected floor.': ("Una escena vista des de dalt en isomètric, amb el model tallat a l'alçada d'ull; va a la planta triada.", 'Una escena vista desde arriba en isométrico, con el modelo cortado a la altura de ojo; va a la planta elegida.'),
     'Show': ('Mostra', 'Muestra'),
-    'Use a scene you already have as a map of the selected floor.': ('Fes servir una escena que ja tens com a mapa de la planta triada.', 'Usa una escena que ya tienes como mapa de la planta elegida.'),
-    'This scene stops being a map (the scene itself stays).': ("Aquesta escena deixa de ser un mapa (l'escena es queda).", 'Esta escena deja de ser un mapa (la escena se queda).'),
-    'Points on the map': ('Punts al mapa', 'Puntos en el mapa'),
-    'Tick the points this map shows, whatever their floor.': ('Marca els punts que surten en aquest mapa, de la planta que sigui.', 'Marca los puntos que salen en este mapa, de la planta que sea.'),
-    'All': ('Tots', 'Todos'),
-    'Its floor': ('Planta', 'Planta'),
-    'New': ('Nova', 'Nueva'),
-    'Show every point on this map.': ('Mostra tots els punts en aquest mapa.', 'Muestra todos los puntos en este mapa.'),
-    "Only the points of this map's floor.": ("Només els punts de la planta d'aquest mapa.", 'Solo los puntos de la planta de este mapa.'),
     '{n} point': ('{n} punt', '{n} punto'),
     '{n} points': ('{n} punts', '{n} puntos'),
     '{n} map': ('{n} mapa', '{n} mapa'),
     '{n} maps': ('{n} mapes', '{n} mapas'),
     'Click to see the progress window again.': ('Clica per tornar a veure la finestra de progrés.', 'Pulsa para volver a ver la ventana de progreso.'),
     'Working in the background. Click to see it.': ('Treballant en segon pla. Clica per veure-ho.', 'Trabajando en segundo plano. Pulsa para verlo.'),
-    'Maps made for the floors that had none: {names}.': ('Mapes fets per a les plantes que no en tenien: {names}.', 'Mapas hechos para las plantas que no tenían: {names}.'),
     'Hide': ('Amaga', 'Oculta'),
     'Close this window: the work goes on and the panel shows how far it is. Click the message or the bar there to see this window again.': ('Tanca aquesta finestra: la feina continua i el tauler mostra com va. Clica el missatge o la barra del tauler per tornar-la a veure.', 'Cierra esta ventana: el trabajo continúa y el panel muestra cómo va. Pulsa el mensaje o la barra del panel para volver a verla.'),
     'Stop making the visit. What was already rendered is kept for next time.': ("Atura la visita. El que ja s'havia renderitzat es guarda per a la propera vegada.", 'Detén la visita. Lo que ya se había renderizado se guarda para la próxima vez.'),
@@ -290,8 +220,95 @@ _TABLE = {
     'Label «{name}» added.': ('Etiqueta «{name}» afegida.', 'Etiqueta «{name}» añadida.'),
     'Label added: write what it says.': ('Etiqueta afegida: escriu què diu.', 'Etiqueta añadida: escribe qué dice.'),
     'Click the model to put a label · Esc = done': ('Clica el model per posar una etiqueta · Esc = acabat', 'Pulsa el modelo para poner una etiqueta · Esc = hecho'),
+    'Write what the label says: several lines are fine. A little HTML works too (bold, italic, underline, lists, links); the buttons below add it.': ("Escriu què diu l'etiqueta: pot tenir diverses línies. També val una mica d'HTML (negreta, cursiva, subratllat, llistes, enllaços); els botons de sota l'afegeixen.", 'Escribe qué dice la etiqueta: puede tener varias líneas. También vale un poco de HTML (negrita, cursiva, subrayado, listas, enlaces); los botones de abajo lo añaden.'),
+    'Bold': ('Negreta', 'Negrita'),
+    'Italic': ('Cursiva', 'Cursiva'),
+    'Underline': ('Subratllat', 'Subrayado'),
+    'Bulleted list': ('Llista amb punts', 'Lista con puntos'),
+    'Link': ('Enllaç', 'Enlace'),
+    'item': ('element', 'elemento'),
+    'link': ("text de l'enllaç", 'texto del enlace'),
+    "The icon the label has in the visit.": ("La icona que l'etiqueta té a la visita.", 'El icono que la etiqueta tiene en la visita.'),
+    'How the text will look in the visit.': ('Com es veurà el text a la visita.', 'Cómo se verá el texto en la visita.'),
+    'Done': ('Fet', 'Hecho'),
+    'Close this window (Ctrl+Enter). What you wrote is kept.': ('Tanca aquesta finestra (Ctrl+Intro). El que has escrit es guarda.', 'Cierra esta ventana (Ctrl+Intro). Lo que has escrito se guarda.'),
     'Placing the labels…': ('Col·locant les etiquetes…', 'Colocando las etiquetas…'),
     'The label «{name}» is not seen from any point: it does not appear in the visit.': ("L'etiqueta «{name}» no es veu des de cap punt: no surt a la visita.", 'La etiqueta «{name}» no se ve desde ningún punto: no sale en la visita.'),
+    # zones
+    "Click the floor of the model to put a point.": (
+        "Clica el terra del model per posar un punt.", "Pulsa el suelo del modelo para poner un punto."),
+    "Click the floor to put a point · drag to say where it looks · Esc = done": (
+        "Clica el terra per posar un punt · arrossega per dir cap on mira · Esc = fet",
+        "Pulsa el suelo para poner un punto · arrastra para decir hacia dónde mira · Esc = hecho"),
+    "Add a point of the virtual visit: click the floor.": (
+        "Afegeix un punt de la visita virtual: clica el terra.",
+        "Añade un punto de la visita virtual: pulsa el suelo."),
+    "Maps made for the zones that had none: {names}.": (
+        "Mapes fets per a les zones que no en tenien: {names}.", "Mapas hechos para las zonas que no tenían: {names}."),
+    "Zones": ("Zones", "Zonas"),
+    "Zone": ("Zona", "Zona"),
+    "Zone {n}": ("Zona {n}", "Zona {n}"),
+    "Map {zone}": ("Mapa {zone}", "Mapa {zone}"),
+    "No zone": ("Sense zona", "Sin zona"),
+    "Zone name": ("Nom de la zona", "Nombre de la zona"),
+    "OK": ("D'acord", "Aceptar"),
+    "Edit point": ("Edita el punt", "Edita el punto"),
+    "Edit zone": ("Edita la zona", "Edita la zona"),
+    "Use scene": ("Fes servir una escena", "Usar una escena"),
+    "Make isometric map": ("Fes un mapa isomètric", "Hacer un mapa isométrico"),
+    "Map: every point": ("Mapa: tots els punts", "Mapa: todos los puntos"),
+    "Map: only this zone's": ("Mapa: només els d'aquesta zona", "Mapa: solo los de esta zona"),
+    "Not a map any more": ("Deixa de ser un mapa", "Deja de ser un mapa"),
+    "The zone could not be made.": ("No s'ha pogut fer la zona.", "No se ha podido hacer la zona."),
+    "Zone added. The points you add now go to it.": (
+        "Zona afegida. Els punts que afegeixis ara hi aniran.",
+        "Zona añadida. Los puntos que añadas ahora irán a ella."),
+    "Remove this zone? Its scenes stay, without a zone.": (
+        "Vols treure aquesta zona? Les escenes es queden, sense zona.",
+        "¿Quitar esta zona? Las escenas se quedan, sin zona."),
+    "Add a zone to the visit (a folder in the Scenes tab).": (
+        "Afegeix una zona a la visita (una carpeta a la pestanya Escenes).",
+        "Añade una zona a la visita (una carpeta en la pestaña Escenas)."),
+    "Colour of the zone: click for the next one.": (
+        "Color de la zona: clica per al següent.", "Color de la zona: pulsa para el siguiente."),
+    "The zone this point belongs to: its scene goes to that zone's folder.": (
+        "La zona d'aquest punt: la seva escena va a la carpeta d'aquesta zona.",
+        "La zona de este punto: su escena va a la carpeta de esa zona."),
+    "Eye height of the point, above its floor. The points you add next take it too.": (
+        "Alçada d'ull del punt, sobre el seu terra. Els punts que afegeixis després la prendran.",
+        "Altura de ojo del punto, sobre su suelo. Los puntos que añadas después la tomarán."),
+    "Extra layers the links see through, separated by commas (what is tagged IfcDoor in the BIM panel always is): a closed door is a way between two points, not a wall. The panoramas still show it. It is a setting of the whole visit.": (
+        "Etiquetes (capes) extra que els enllaços travessen, separades per comes (el que està marcat IfcDoor al tauler BIM sempre ho fa): una porta tancada és un pas entre dos punts, no una paret. Els panorames la mostren igualment. És un ajust de tota la visita.",
+        "Etiquetas (capas) extra que los enlaces atraviesan, separadas por comas (lo marcado IfcDoor en el panel BIM siempre lo hace): una puerta cerrada es un paso entre dos puntos, no una pared. Los panoramas la muestran igualmente. Es un ajuste de toda la visita."),
+    "The zones of the visit and their points, in the order of the page. Drag to reorder, or to move a point to another zone. Double click: rename a zone, edit a point. Map column: on a zone, its map; on a point, whether it shows on the map of the zone you work on.": (
+        "Les zones de la visita i els seus punts, en l'ordre de la pàgina. Arrossega per reordenar, o per passar un punt a una altra zona. Doble clic: canvia el nom d'una zona, edita un punt. Columna del mapa: en una zona, el seu mapa; en un punt, si surt al mapa de la zona amb què treballes.",
+        "Las zonas de la visita y sus puntos, en el orden de la página. Arrastra para reordenar, o para pasar un punto a otra zona. Doble clic: cambia el nombre de una zona, edita un punto. Columna del mapa: en una zona, su mapa; en un punto, si sale en el mapa de la zona con la que trabajas."),
+    "Edit the selected point (name, zone, eye height, text, links, doors) or zone (name, colour).": (
+        "Edita el punt seleccionat (nom, zona, alçada d'ull, text, enllaços, portes) o la zona (nom, color).",
+        "Edita el punto seleccionado (nombre, zona, altura de ojo, texto, enlaces, puertas) o la zona (nombre, color)."),
+    "The 3D view goes to the eye of the selected point, or to the map of the selected zone.": (
+        "La vista 3D va a l'ull del punt seleccionat, o al mapa de la zona seleccionada.",
+        "La vista 3D va al ojo del punto seleccionado, o al mapa de la zona seleccionada."),
+    "Delete the selected point and its scene, or the selected zone (its scenes stay, without a zone). Undo brings it back.": (
+        "Esborra el punt seleccionat i la seva escena, o la zona seleccionada (les escenes es queden, sense zona). Desfés ho recupera.",
+        "Borra el punto seleccionado y su escena, o la zona seleccionada (las escenas se quedan, sin zona). Deshacer lo recupera."),
+    "Map of the zone: click to show it, make it or choose another scene.": (
+        "Mapa de la zona: clica per mostrar-lo, fer-ne un o triar una altra escena.",
+        "Mapa de la zona: pulsa para mostrarlo, hacer uno o elegir otra escena."),
+    "This zone has no map yet: click to make one or choose a scene.": (
+        "Aquesta zona encara no té mapa: clica per fer-ne un o triar una escena.",
+        "Esta zona aún no tiene mapa: pulsa para hacer uno o elegir una escena."),
+    "This zone has no map yet: use the map button of the zone.": (
+        "Aquesta zona encara no té mapa: fes servir el botó de mapa de la zona.",
+        "Esta zona aún no tiene mapa: usa el botón de mapa de la zona."),
+    "The zone «{name}» has no map yet.": ("La zona «{name}» encara no té mapa.", "La zona «{name}» aún no tiene mapa."),
+    "On the map of «{name}»: click to hide it.": (
+        "Al mapa de «{name}»: clica per amagar-lo.", "En el mapa de «{name}»: pulsa para ocultarlo."),
+    "Not on the map of «{name}»: click to show it.": (
+        "No és al mapa de «{name}»: clica per mostrar-lo.", "No está en el mapa de «{name}»: pulsa para mostrarlo."),
+    "A scene seen from above in isometric, with the model cut at the eye height of the zone.": (
+        "Una escena vista des de dalt en isomètric, amb el model tallat a l'alçada d'ull de la zona.",
+        "Una escena vista desde arriba en isométrico, con el modelo cortado a la altura de ojo de la zona."),
 }
 
 

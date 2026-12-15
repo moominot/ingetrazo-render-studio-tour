@@ -7,6 +7,8 @@ within a reasonable distance), and those angles are written to ``points[].tags``
 point and does not have to be put by hand in every panorama.
 
 Where it lives: ``scene.plugin_data["ingetrazo_visita"]["labels"] = [{id, pos:[x,y,z], normal:[x,y,z]|None, text, icon}]``.
+``text`` is what the person wrote: plain text (several lines allowed) or a little HTML (``rich_text``); the export derives from it the
+plain ``text`` and, when there is markup or more than one line, the cleaned ``html`` of the manifest's tags.
 Every change is ONE undo step (``points.run``). The old ``tags`` field (``{point id: [tag]}``, already projected angles) stays
 accepted as manual labels of one panorama.
 """
@@ -14,7 +16,7 @@ from __future__ import annotations
 
 import math
 
-from . import points as P
+from . import points as P, rich_text as R
 
 ICONS = ("info", "material", "door", "window", "light", "plant", "stairs", "star")
 DEFAULT_ICON = "info"
@@ -42,7 +44,7 @@ def _clean(raw) -> dict | None:
     except (TypeError, ValueError):
         normal = None
     icon = str(raw.get("icon") or DEFAULT_ICON)
-    return {"id": str(raw["id"]), "pos": pos, "normal": normal, "text": str(raw.get("text") or ""),
+    return {"id": str(raw["id"]), "pos": pos, "normal": normal, "text": R._norm(raw.get("text")),
             "icon": icon if icon in ICONS else DEFAULT_ICON}
 
 
@@ -116,7 +118,7 @@ def add_label(history, scene, pos, normal=None, text: str = "", icon: str = DEFA
         lid = _next_id(sc)
         items.append({"id": lid, "pos": [float(c) for c in pos],
                       "normal": [float(c) for c in normal] if normal is not None else None,
-                      "text": str(text or ""), "icon": icon if icon in ICONS else DEFAULT_ICON})
+                      "text": R._norm(text), "icon": icon if icon in ICONS else DEFAULT_ICON})
         _put(sc, items)
         made["id"] = lid
     return made.get("id") if P.run(history, mutate) else None
@@ -127,6 +129,7 @@ def set_label(history, scene, label_id: str, text=None, icon=None) -> bool:
     if cur is None:
         return False
     icon = icon if icon in ICONS else None
+    text = None if text is None else R._norm(text)
     if (text is None or text == cur["text"]) and (icon is None or icon == cur["icon"]):
         return True                                            # nothing changes: no undo step
 
@@ -135,7 +138,7 @@ def set_label(history, scene, label_id: str, text=None, icon=None) -> bool:
         for it in items:
             if it["id"] == label_id:
                 if text is not None:
-                    it["text"] = str(text)
+                    it["text"] = R._norm(text)
                 if icon is not None:
                     it["icon"] = icon
         _put(sc, items)
@@ -167,7 +170,7 @@ def project(points, anchors: list, geometry=None, max_dist: float = MAX_DIST, mi
                 continue
             a = anchors[t["anchor"]]
             seen[a["id"]].append(p.id)
-            out.append({"yaw": t["yaw"], "pitch": t["pitch"], "text": a["text"], "icon": a["icon"]})
+            out.append({"yaw": t["yaw"], "pitch": t["pitch"], **R.export_fields(a["text"]), "icon": a["icon"]})
         tags[p.id] = out
     return tags, seen
 
@@ -187,5 +190,132 @@ def warnings_for(anchors: list, seen: dict) -> list:
     for a in anchors:
         if not seen.get(a["id"]):
             out.append(("The label «{name}» is not seen from any point: it does not appear in the visit.",
-                        {"name": a["text"] or a["id"]}))
+                        {"name": R.first_line(a["text"]) or a["id"]}))
     return out
+
+
+# ---- «Seen from N points», without making anyone wait --------------------------------------------
+class SeenIndex:
+    """Who sees each label, worked out a little at a time so that the interface never freezes.
+
+    The expensive part is the model's triangles (seconds on a big model): they are collected in slices of a few milliseconds
+    (:meth:`step`) and KEPT, keyed by the document's ``scene.version``. Our own edits bump that version without touching the
+    geometry: :meth:`adopt` tells the index so, and the triangles stay. After that a label costs a handful of rays, and only the
+    labels whose place changed (or all of them when a point moved) are cast again, one point at a time.
+    ``seen`` is ``{label id: [point ids]}`` and ``ready`` says it is complete for what :meth:`want` was given."""
+
+    def __init__(self, max_tris: int = 600_000, slice_faces: int = 1500) -> None:
+        self.max_tris, self.slice_faces = max_tris, slice_faces
+        self.seen: dict = {}
+        self.ready = False
+        self.too_big = False
+        self.tris = None
+        self.tris_version = None
+        self._building = None                  # (generator of faces, [arrays], total, version)
+        self._pairs: dict = {}                 # (label id, point id, what they were at) -> seen?
+        self._wanted: tuple = ((), ())
+        self._scene = None
+        self.stats = {"triangles_s": 0.0, "rays_s": 0.0, "builds": 0}
+
+    # -- what the caller says ----------------------------------------------------------
+    def want(self, scene, anchors: list, points: list) -> None:
+        """What to work out: the labels and the points as they are now (call again whenever they or the document change)."""
+        self._scene = scene
+        self._wanted = (list(anchors), list(points))
+        ver = getattr(scene, "version", 0)
+        if self.tris_version is not None and ver != self.tris_version:
+            self.drop_triangles()
+        self.ready = False
+
+    def adopt(self, scene, before: int) -> None:
+        """Our own edit took the document from version ``before`` to the one it has now and left the model alone: keep the triangles."""
+        now = getattr(scene, "version", 0)
+        if self.tris_version == before:
+            self.tris_version = now
+        if self._building is not None and self._building[3] == before:
+            self._building = self._building[:3] + (now,)
+
+    def drop_triangles(self) -> None:
+        self.tris = self.tris_version = self._building = None
+        self.too_big = False
+        self._pairs.clear()
+        self.seen = {}
+
+    # -- the work ------------------------------------------------------------------------
+    def step(self, budget: float = 0.012) -> bool:
+        """Work for about ``budget`` seconds. True while there is more to do (call again soon), False when ready (or hopeless)."""
+        import time
+        end = time.perf_counter() + budget
+        scene = self._scene
+        if scene is None or self.too_big:
+            return False
+        anchors, points = self._wanted
+        if not points:                         # nobody to see anything
+            self.seen = {a["id"]: [] for a in anchors}
+            self.ready = True
+            return False
+        ver = getattr(scene, "version", 0)
+        if self.tris is not None and self.tris_version != ver:      # the model changed under us: collect it again
+            self.drop_triangles()
+        if self.tris is None:
+            t0 = time.perf_counter()
+            if self._building is None or self._building[3] != ver:
+                from . import links
+                self._building = (links.scene_faces(scene), [], 0, ver)
+                self.stats["builds"] += 1
+            gen, chunks, total, bver = self._building
+            from . import links
+            done = False
+            while time.perf_counter() < end:
+                faces = []
+                for f in gen:
+                    faces.append(f)
+                    if len(faces) >= self.slice_faces:
+                        break
+                else:
+                    done = True
+                if faces:
+                    import numpy as np
+                    arr = np.asarray(links.face_triangles(faces), dtype=np.float64).reshape(-1, 3, 3)
+                    chunks.append(arr)
+                    total += len(arr)
+                    if total > self.max_tris:
+                        self.too_big, self._building = True, None
+                        return False
+                if done:
+                    break
+            self._building = (gen, chunks, total, bver)
+            self.stats["triangles_s"] += time.perf_counter() - t0
+            if not done:
+                return True
+            import numpy as np
+            self.tris = np.concatenate(chunks) if chunks else np.zeros((0, 3, 3))
+            self.tris_version, self._building = bver, None
+            if bver != ver:                    # the document moved while we collected: start again
+                self.drop_triangles()
+                return True
+        t0 = time.perf_counter()
+        from . import links
+        geo = links.Geometry(tris=self.tris)
+        eyes = tuple((p.id, tuple(round(c, 3) for c in p.eye)) for p in points)
+        keys = {a["id"]: (tuple(a["pos"]), tuple(a["normal"] or ()), eyes) for a in anchors}
+        more = False
+        for a in anchors:
+            for p in points:
+                pair = (a["id"], p.id, keys[a["id"]])
+                if pair in self._pairs:
+                    continue
+                if time.perf_counter() >= end:
+                    more = True
+                    break
+                _t, seen = project([p], [a], geo)
+                self._pairs[pair] = bool(seen[a["id"]])
+            if more:
+                break
+        self.stats["rays_s"] += time.perf_counter() - t0
+        if more:
+            return True
+        self.seen = {a["id"]: [p.id for p in points if self._pairs.get((a["id"], p.id, keys[a["id"]]))] for a in anchors}
+        self._pairs = {k: v for k, v in self._pairs.items() if keys.get(k[0]) == k[2]}
+        self.ready = True
+        return False

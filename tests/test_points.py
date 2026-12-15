@@ -233,3 +233,17 @@ def test_folder_is_made_for_real_and_undone_with_the_point(app):
     app.history.undo()
     app.history.undo()
     assert FOLDER not in SF.folders_of(app.scene) and len(app.history.undo_stack) == 0
+
+
+def test_each_point_has_its_own_eye_height(app):
+    a, b = add(app, x=1.0), add(app, x=4.0)
+    n = len(app.history.undo_stack)
+    look = P.yaw_of(a)
+    assert P.set_point_height(app.history, app.scene, a, 1.2) and len(app.history.undo_stack) == n + 1
+    assert P.eye_of(a)[2] == pytest.approx(1.2, abs=1e-6) and P.point_alt(a) == 1.2
+    assert P.eye_of(a)[:2] == pytest.approx((1.0, 3.0), abs=1e-6) and P.yaw_of(a) == look      # same spot, same look
+    assert P.eye_of(b)[2] == pytest.approx(1.6, abs=1e-6)                                     # the other one is as it was
+    app.history.undo()
+    assert P.eye_of(a)[2] == pytest.approx(1.6, abs=1e-6) and P.point_alt(a) == 1.6
+    n = len(app.history.undo_stack)
+    assert P.set_point_height(app.history, app.scene, a, 1.6) and len(app.history.undo_stack) == n     # no change, no step

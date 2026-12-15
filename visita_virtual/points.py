@@ -354,6 +354,27 @@ def update_point(history, scene, view, camera, style=None) -> bool:
     return run(history, mutate)
 
 
+def point_alt(view) -> float:
+    """The eye height of a point above its floor."""
+    return float(data_of(view).get("alt_ull") or DEFAULT_EYE)
+
+
+def set_point_height(history, scene, view, alt: float) -> bool:
+    """The point's eye goes to ``alt`` metres above the same spot of the floor; where it looks does not change."""
+    alt = float(alt)
+    if abs(alt - point_alt(view)) < 1e-9:
+        return True
+
+    def mutate(sc):
+        dz = alt - point_alt(view)
+        state = view.camera_state()
+        x, y, z = state["target"]
+        state["target"] = (x, y, z + dz)
+        view.set_camera_state(state)
+        _set_extras(view, alt_ull=alt)
+    return run(history, mutate)
+
+
 def yaw_of(view) -> float:
     """Where the saved camera looks, in the page's convention: degrees, 0 = +Y of the model, clockwise seen from above
     (0 when it looks straight down or up)."""

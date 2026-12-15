@@ -64,9 +64,9 @@ _TABLE = {
     "Point {n}": ("Punt {n}", "Punto {n}"),
     "Text shown with this view": ("Text que es mostra amb aquesta vista", "Texto que se muestra con esta vista"),
     "Eye height": ("Alçada d'ull", "Altura de ojo"),
-    "Eye height of the points you add from now on.": (
-        "Alçada d'ull dels punts que afegeixis a partir d'ara.",
-        "Altura de ojo de los puntos que añadas a partir de ahora."),
+    "Eye height of the selected point, above its floor. The points you add next take it too.": (
+        "Alçada d'ull del punt seleccionat, sobre el seu terra. Els punts que afegeixis després la prendran.",
+        "Altura de ojo del punto seleccionado, sobre su suelo. Los puntos que añadas después la tomarán."),
     "Links from this point (click to change)": ("Enllaços des d'aquest punt (clica per canviar)", "Enlaces desde este punto (clic para cambiar)"),
     "Half ticked: automatic (the points seen from here). Ticked: always linked. Empty: never linked.": (
         "A mitges: automàtic (els punts que es veuen des d'aquí). Marcat: sempre enllaçat. Buit: mai enllaçat.",

@@ -634,3 +634,15 @@ def test_the_markers_hide_by_themselves_when_the_tab_is_not_in_front(made, qapp)
     qapp.processEvents()
     assert _paints(panel, app)
     tabs.hide()
+
+
+def test_eye_height_box_follows_the_selected_point(made):
+    panel, app, _calls = made
+    a = P.add_point(app.history, app.scene, app.viewport.camera, (1.0, 1.0, 0.0), None, alt=1.6)
+    b = P.add_point(app.history, app.scene, app.viewport.camera, (4.0, 1.0, 0.0), None, alt=1.6)
+    panel.refresh()
+    panel.list.setCurrentRow(0)
+    panel.eye_box.setValue(1.2)
+    assert P.point_alt(a) == 1.2 and P.point_alt(b) == 1.6 and panel.settings.eye_height == 1.2
+    panel.list.setCurrentRow(1)
+    assert panel.eye_box.value() == 1.6

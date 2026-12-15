@@ -247,7 +247,7 @@ class VisitPanel(QWidget):
         self.text_edit.committed.connect(self._commit_point)
         form.addRow(self.text_edit)
         self.eye_box = _length_box()
-        self.eye_box.setToolTip(tr("Eye height of the points you add from now on."))
+        self.eye_box.setToolTip(tr("Eye height of the selected point, above its floor. The points you add next take it too."))
         self.eye_box.setValue(self.settings.eye_height)
         self.eye_box.valueChanged.connect(self._eye_changed)
         form.addRow(tr("Eye height"), self.eye_box)
@@ -544,6 +544,10 @@ class VisitPanel(QWidget):
         if self.text_edit.toPlainText() != text and not self.text_edit.hasFocus():
             self.text_edit.setPlainText(text)
 
+        if view is not None:
+            self.eye_box.blockSignals(True)
+            self.eye_box.setValue(P.point_alt(view))
+            self.eye_box.blockSignals(False)
         self._load_links(view, d)
 
     def _link_state(self, d, oid) -> str:
@@ -784,10 +788,14 @@ class VisitPanel(QWidget):
             self._done()
 
     def _eye_changed(self, value) -> None:
+        """The eye height of the selected point (and of the ones you add next)."""
         if self._loading:
             return
         self.settings.eye_height = float(value)
         self.settings.save()
+        view = self._current_view()
+        if view is not None and P.set_point_height(self.history, self.scene, view, float(value)):
+            self._done()
 
     # ---- the actions on a point ------------------------------------------------------------
     def _show_scene(self, view) -> None:

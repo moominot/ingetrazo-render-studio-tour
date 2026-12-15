@@ -536,9 +536,20 @@ def test_the_foot_has_only_preview_and_generate_and_preview_follows_the_selectio
     panel.tree.select_node("point", point_ids(panel)[0])
     panel.preview_btn.click()
     assert opened == ["studio"]
-    panel.tree.select_node("zone", panel.tree.id_of(panel.tree.zone_items()[0]))
-    panel.preview_btn.click()                                              # no point: the preview from the 3D view as it is
+    zid = panel.tree.id_of(panel.tree.zone_items()[0])
+    panel.tree.select_node("zone", zid)
+    has_map = P.map_view(panel.scene, zid or "") is not None
+    assert panel.preview_btn.isEnabled() == has_map                         # a zone: only if it has a map scene to work on
+    if not has_map:
+        assert P.make_map(panel.history, panel.scene, app.viewport.camera, floor=zid or "") is not None
+        panel.refresh()
+        panel.tree.select_node("zone", zid)
+        assert panel.preview_btn.isEnabled()
+    panel.preview_btn.click()
     assert opened == ["studio", "studio"]
+    panel.tree.setCurrentItem(None)
+    panel._enable()
+    assert not panel.preview_btn.isEnabled()                               # nothing selected: nothing to open
     assert not any(c[0] == "html" for c in calls.log)                     # the preview never makes the visit
 
 

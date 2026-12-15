@@ -318,8 +318,8 @@ class VisitPanel(QWidget):
         grid.setContentsMargins(6, 4, 6, 2)
         grid.setSpacing(4)
         self.preview_btn = _button(tr("Preview"), "preview", tr(
-            "Render Studio's preview, to change the scene, the lights and the materials. With a point selected it opens from "
-            "its eye: then press Update point to keep what you set."), height=42, icon=22)
+            "Render Studio's preview, to change the style, the lights and the materials of the selected point (from its eye) "
+            "or of the selected zone's map. Select one of them first; the window has its own button to keep what you set."), height=42, icon=22)
         self.preview_btn.clicked.connect(lambda _c=False: self.preview_clicked())
         self.generate = _button(tr("Generate"), "generate", tr("Make the panoramas and the HTML page."),
                                 height=42, icon=22)
@@ -585,7 +585,7 @@ class VisitPanel(QWidget):
         self.zone_add.setEnabled(not busy)
         self.add.setEnabled(not busy)
         self.labels.enable()
-        self.preview_btn.setEnabled(not busy)
+        self.preview_btn.setEnabled(not busy and (point or (kind == "zone" and P.map_view(self.scene, ident) is not None)))
         self.generate.setEnabled(True)
         self.generate.setText(tr("Cancel") if busy else tr("Generate"))
         self.generate.setIcon(icons.icon("cancel" if busy else "generate"))
@@ -607,7 +607,7 @@ class VisitPanel(QWidget):
     def _selected(self, item, previous=None) -> None:
         if self._loading or item is None:
             return
-        if not self._leave_session(self.current_id()):          # «Save the changes?» was answered Cancel: stay where you were
+        if not self._leave_session(self._preview_key()):          # «Save the changes?» was answered Cancel: stay where you were
             if previous is not None:
                 self.tree.blockSignals(True)
                 self.tree.setCurrentItem(previous)
@@ -767,7 +767,7 @@ class VisitPanel(QWidget):
         name = P.data_of(view).get("nom") or view.name
         if not self._confirm(tr("Delete the point «{name}» and its scene?", name=name)):
             return
-        if self._session_alive() and self._session_pid == P.data_of(view).get("id"):
+        if self._session_alive() and self._session_pid == self._view_key(view):
             self._session.close("host", restore=True)
         if P.remove_point(self.history, self.scene, view):
             self._known.pop(P.data_of(view).get("id"), None)       # we did it: no warning
@@ -787,6 +787,25 @@ class VisitPanel(QWidget):
             return None
 
     # ---- Render Studio's window as the tool of a point (its host API) -------------------------------
+    def _preview_view(self):
+        """What the preview works on: the selected point, or the map scene of the selected zone (``None``: nothing to open)."""
+        kind, ident = self._sel()
+        if kind == "point":
+            return self._current_view()
+        if kind == "zone":
+            return P.map_view(self.scene, ident or "")
+        return None
+
+    @staticmethod
+    def _view_key(view):
+        """The identity of a scene the window can be open on: a point's id, or ``map:<id>`` for a map."""
+        if view is None:
+            return None
+        return P.data_of(view).get("id") if P.is_point(view) else "map:" + P.map_id(view)
+
+    def _preview_key(self):
+        return self._view_key(self._preview_view())
+
     def _session_alive(self) -> bool:
         return self._session is not None and bool(getattr(self._session, "alive", False))
 
@@ -825,7 +844,7 @@ class VisitPanel(QWidget):
         return True
 
     def _session_name(self) -> str:
-        view = next((v for v in P.point_views(self.scene) if P.data_of(v).get("id") == self._session_pid), None)
+        view = next((v for v in self.scene.saved_views if self._view_key(v) == self._session_pid), None)
         return (P.data_of(view).get("nom") or view.name) if view is not None else ""
 
     def _session_closed(self, session, reason: str) -> None:
@@ -852,16 +871,37 @@ class VisitPanel(QWidget):
                     name=P.data_of(view).get("nom") or view.name))
         return True
 
+    def save_map_settings(self, key: str, ctx) -> bool:
+        """«Save the map's settings»: the zone's map scene takes what the window holds, as ONE undo step."""
+        view = next((v for v in self.scene.saved_views if P.is_map(v) and self._view_key(v) == key), None)
+        if view is None:
+            self.say(tr("The scene of that map is gone."), warn=True)
+            return False
+        if not P.update_map_from_host(self.history, self.scene, view, ctx.camera(), ctx.settings(), bool(ctx.camera_changed)):
+            self.say(tr("The settings of the map could not be saved."), warn=True)
+            return False
+        self._done()
+        self.say(tr("«{name}» updated: view, layers, style and light of the map.", name=view.name))
+        return True
+
     def _open_host_window(self, panel, view) -> bool:
-        """Render Studio's own window with the point's buttons (its API 1). Returns False when it could not open."""
-        pid = str(P.data_of(view).get("id"))
-        name = P.data_of(view).get("nom") or view.name
+        """Render Studio's own window with the buttons of a point or of a map (its API 1). Returns False when it could not open."""
+        pid = str(self._view_key(view))
+        is_map = P.is_map(view) and not P.is_point(view)
+        name = view.name if is_map else (P.data_of(view).get("nom") or view.name)
+        if is_map:
+            action = {"id": "save", "label": tr("Save the map's settings"), "icon": "save", "primary": True, "closes": True,
+                      "tooltip": tr("The map takes what you set here: style, light, materials and, if you moved, the view. "
+                                    "Closing the window without saving undoes the changes."),
+                      "callback": lambda ctx, p=pid: self.save_map_settings(p, ctx)}
+        else:
+            action = {"id": "save", "label": tr("Save the point's settings"), "icon": "save", "primary": True, "closes": True,
+                      "tooltip": tr("The point takes what you set here: style, light, materials and, if you moved, the view. "
+                                    "It stays a 360° panorama. Closing the window without saving undoes the changes."),
+                      "callback": lambda ctx, p=pid: self.save_point_settings(p, ctx)}
         spec = {
             "id": "visita_virtual", "title": name,
-            "actions": [{"id": "save", "label": tr("Save the point's settings"), "icon": "save", "primary": True, "closes": True,
-                         "tooltip": tr("The point takes what you set here: style, light, materials and, if you moved, the view. "
-                                       "It stays a 360° panorama. Closing the window without saving undoes the changes."),
-                         "callback": lambda ctx, p=pid: self.save_point_settings(p, ctx)}],
+            "actions": [action],
             "confirm_close": lambda ctx, n=name: self.ask_save_changes(n),
         }
         session = panel.open_preview(host=spec)
@@ -874,8 +914,8 @@ class VisitPanel(QWidget):
         return True
 
     def edit_light_here(self) -> None:
-        view = self._current_view()
-        if view is not None and not self._leave_session(self.current_id(), force=True):
+        view = self._preview_view()
+        if view is not None and not self._leave_session(self._view_key(view), force=True):
             return
         panel = self._studio_panel()
         host = view is not None and panel is not None and getattr(panel, "host_api_version", 0) >= 1
@@ -887,7 +927,8 @@ class VisitPanel(QWidget):
             self._show_scene(view)
         if host:
             if self._open_host_window(panel, view):
-                self.say(tr("Set the sky, the light and the materials, then press «Save the point's settings»."))
+                self.say(tr("Set the sky, the light and the materials, then press «Save the map's settings».") if P.is_map(view) and not P.is_point(view)
+                         else tr("Set the sky, the light and the materials, then press «Save the point's settings»."))
             else:
                 self.say(tr("Render Studio could not open its preview (is Blender found?)."), warn=True)
             return

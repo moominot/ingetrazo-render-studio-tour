@@ -401,6 +401,27 @@ def update_point_from_host(history, scene, view, camera, settings=None, camera_c
     return run(history, mutate)
 
 
+def update_map_from_host(history, scene, view, camera, settings=None, camera_changed=False, style=None) -> bool:
+    """«Save the map's settings» of Render Studio's window (host API): the map scene takes the layers, the section, the style and the
+    Render Studio ``settings`` the window holds. Its camera (parallel, from above) stays as it is unless the user navigated
+    (``camera_changed``). ONE undo step; unlike a point it is never forced to 360°."""
+    def mutate(sc):
+        keep = None if camera_changed else view.camera_state()
+        cam = copy.copy(camera)
+        try:
+            cam.locked, cam.lock_parts = False, frozenset()
+        except AttributeError:
+            pass
+        view.recapture(sc, cam, style)
+        if keep is not None:
+            view.set_camera_state(keep)
+        if isinstance(settings, dict) and settings:
+            extras = dict(view.extras)
+            extras[RS_KEY] = copy.deepcopy(settings)
+            view.extras = extras
+    return run(history, mutate)
+
+
 def point_alt(view) -> float:
     """The eye height of a point above its floor."""
     return float(data_of(view).get("alt_ull") or DEFAULT_EYE)

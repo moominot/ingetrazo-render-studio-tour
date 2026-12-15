@@ -46,4 +46,26 @@ if s is not None:
     s2 = panel._session
     panel.tree.select_node("point", ids[1])
     say("moved to another point: closed", s2 is not None and not s2.alive, "selected:", panel.current_id() == ids[1])
+# the button follows the selection: a point or a zone with a map; nothing else
+panel.tree.setCurrentItem(None); panel._enable()
+say("button with nothing selected enabled:", panel.preview_btn.isEnabled())
+P.make_map(panel.history, scene, app.viewport.camera)
+panel.refresh()
+zid = next((z for k, z in [panel._sel()] if k == "zone"), None)
+zone_items = [it for it in panel.tree.findItems("", __import__("PySide6.QtCore", fromlist=["Qt"]).Qt.MatchContains | __import__("PySide6.QtCore", fromlist=["Qt"]).Qt.MatchRecursive) if panel.tree.kind_of(it) == "zone"]
+say("zones:", len(zone_items), "maps:", len(P.map_views(scene)))
+if zone_items:
+    panel.tree.setCurrentItem(zone_items[0]); panel._enable()
+    zid = panel.tree.id_of(zone_items[0])
+    mv = P.map_view(scene, zid or "")
+    say("zone selected, has map:", mv is not None, "button enabled:", panel.preview_btn.isEnabled())
+    if mv is not None:
+        before_cam = dict(mv.camera_state()); n2 = len(panel.history.undo_stack)
+        panel.preview_btn.click()
+        s3 = panel._session
+        say("map session:", s3 is not None and s3.alive, "title:", s3.spec.title if s3 else None, "button:", [a.label for a in s3.spec.actions] if s3 else None)
+        if s3 is not None:
+            ok3 = s3.save()
+            say("map save ->", ok3, "alive:", s3.alive, "undo steps:", len(panel.history.undo_stack) - n2,
+                "camera kept:", mv.camera_state() == before_cam, "still parallel:", mv.perspective is False, "not 360:", (mv.extras.get("render_studio") or {}).get("output", {}).get("projection") != "360")
 RESULT = "\n".join(lines)

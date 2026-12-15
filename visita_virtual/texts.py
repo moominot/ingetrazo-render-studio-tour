@@ -374,9 +374,9 @@ _TABLE = {
     'What the visit is and where it works.': (
         'Què és la visita i on funciona.',
         'Qué es la visita y dónde funciona.'),
-    "Render Studio's preview, to change the scene, the lights and the materials. With a point selected it opens from its eye: then press Update point to keep what you set.": (
-        "La vista prèvia de Render Studio, per modificar l'escena, les llums i els materials. Amb un punt seleccionat s'obre des del seu ull: després prem Actualitza el punt per desar el que has ajustat.",
-        "La vista previa de Render Studio, para modificar la escena, las luces y los materiales. Con un punto seleccionado se abre desde su ojo: luego pulsa Actualizar punto para guardar lo que has ajustado."),
+    "Render Studio's preview, to change the style, the lights and the materials of the selected point (from its eye) or of the selected zone's map. Select one of them first; the window has its own button to keep what you set.": (
+        "La vista prèvia de Render Studio, per canviar l'estil, les llums i els materials del punt seleccionat (des del seu ull) o del mapa de la zona seleccionada. Selecciona'n un abans; la finestra té el seu propi botó per desar el que has ajustat.",
+        "La vista previa de Render Studio, para cambiar el estilo, las luces y los materiales del punto seleccionado (desde su ojo) o del mapa de la zona seleccionada. Selecciona uno antes; la ventana tiene su propio botón para guardar lo que has ajustado."),
     "Render Studio's preview is open: change the scene, the lights and the materials.": (
         "La vista prèvia de Render Studio és oberta: modifica l'escena, les llums i els materials.",
         "La vista previa de Render Studio está abierta: modifica la escena, las luces y los materiales."),
@@ -389,6 +389,24 @@ _TABLE = {
     "Set the sky, the light and the materials, then press «Save the point's settings».": (
         'Ajusta el cel, la llum i els materials i prem «Desa els ajustos del punt».',
         'Ajusta el cielo, la luz y los materiales y pulsa «Guarda los ajustes del punto».'),
+    "Save the map's settings": (
+        'Desa els ajustos del mapa',
+        'Guarda los ajustes del mapa'),
+    "The map takes what you set here: style, light, materials and, if you moved, the view. Closing the window without saving undoes the changes.": (
+        "El mapa agafa el que has ajustat aquí: estil, llum, materials i, si t'has mogut, la vista. Si tanques la finestra sense desar, es desfan els canvis.",
+        'El mapa toma lo que has ajustado aquí: estilo, luz, materiales y, si te has movido, la vista. Si cierras la ventana sin guardar, se deshacen los cambios.'),
+    "Set the sky, the light and the materials, then press «Save the map's settings».": (
+        'Ajusta el cel, la llum i els materials i prem «Desa els ajustos del mapa».',
+        'Ajusta el cielo, la luz y los materiales y pulsa «Guarda los ajustes del mapa».'),
+    "The scene of that map is gone.": (
+        "L'escena d'aquest mapa ja no hi és.",
+        'La escena de este mapa ya no existe.'),
+    "The settings of the map could not be saved.": (
+        'No s\'han pogut desar els ajustos del mapa.',
+        'No se han podido guardar los ajustes del mapa.'),
+    "«{name}» updated: view, layers, style and light of the map.": (
+        '«{name}» actualitzat: vista, capes, estil i llum del mapa.',
+        '«{name}» actualizado: vista, capas, estilo y luz del mapa.'),
     'Save the changes?': (
         'Vols desar els canvis?',
         '¿Guardar los cambios?'),

@@ -177,17 +177,23 @@ def material_name(face, group=None) -> str:
     return str(name).strip() if name else ""
 
 
-def world_normal(face, group=None):
-    """The outward normal of a face in world space as ``[x, y, z]``, or None when it cannot be told."""
+def world_normal(face, group=None, ray=None):
+    """The normal of the side of a face the viewer is looking at, in world space as ``[x, y, z]``, or None when it cannot be told.
+
+    The normal is rebuilt from the face as placed (a mirrored or stretched component would turn a mapped normal the wrong way).
+    ``ray`` is the direction the click went along, from the eye into the model: a face has two sides and the label belongs to
+    the one that was clicked, so the normal is turned against the ray. (Without it a label on the back of a face looked away from
+    every point and was seen from none.)"""
     try:
-        n = face.normal()
-        m = getattr(group, "xform", None) if group is not None else None
-        if m is not None:
-            n = m.mapVector(n)
+        from core.snap import face_plane_world
+        _p, n = face_plane_world(face, getattr(group, "xform", None) if group is not None else None)
         length = math.sqrt(n.x() ** 2 + n.y() ** 2 + n.z() ** 2)
         if length < 1e-9:
             return None
-        return [n.x() / length, n.y() / length, n.z() / length]
+        out = [n.x() / length, n.y() / length, n.z() / length]
+        if ray is not None and sum(out[k] * float(ray[k]) for k in range(3)) > 0.0:
+            out = [-c for c in out]
+        return out
     except Exception:  # noqa: BLE001
         return None
 

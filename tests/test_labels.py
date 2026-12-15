@@ -86,6 +86,42 @@ def test_defaults_from_a_face(app):
     assert L.world_normal(f) == pytest.approx([0, 0, 1])
 
 
+def test_the_label_takes_the_side_that_was_clicked(app):
+    """A face has two sides: a click on the back gives the normal that looks at the viewer, so the label is not «seen from none»."""
+    from core.mesh import Mesh
+    from PySide6.QtGui import QMatrix4x4, QVector3D as V
+    m = Mesh()
+    f = m.add_face([V(0, 0, 0), V(1, 0, 0), V(1, 1, 0), V(0, 1, 0)])           # its normal is +Z
+    assert L.world_normal(f, None, (0, 0, -1)) == pytest.approx([0, 0, 1])      # clicked from above: the ray goes down
+    assert L.world_normal(f, None, (0, 0, 1)) == pytest.approx([0, 0, -1])      # clicked from below (its back): the other way
+    class G:
+        xform = QMatrix4x4()
+    G.xform.scale(-1.0, 1.0, 1.0)                                               # a mirrored component: the mapped normal would lie
+    assert L.world_normal(f, G, (0, 0, -1)) == pytest.approx([0, 0, 1])
+    assert L.world_normal(f, G, (0, 0, 1)) == pytest.approx([0, 0, -1])
+
+
+def test_a_label_on_the_back_of_a_wall_is_seen_from_the_side_it_was_clicked(house):
+    sc, points = house
+    eye = points[0].eye
+    pos = (eye[0] + 2.0, eye[1], eye[2])
+    toward_eye = (-1.0, 0.0, 0.0)
+    for normal in (L.world_normal(_wall_face(pos, (1.0, 0.0, 0.0)), None, (1.0, 0.0, 0.0)), None):
+        assert normal is None or normal[0] < 0                                  # looks at the viewer who clicked from the west
+    anchors = [{"id": "l1", "pos": pos, "normal": [-1.0, 0.0, 0.0], "text": "x", "icon": "info"}]
+    _tags, seen = L.project(points[:1], anchors, None)
+    assert seen["l1"] == [points[0].id]
+
+
+def _wall_face(pos, facing):
+    from core.mesh import Mesh
+    from PySide6.QtGui import QVector3D as V
+    x, y, z = pos
+    m = Mesh()
+    # a small square at ``pos`` whose own normal points along ``facing`` (so the click came from the other side)
+    return m.add_face([V(x, y - .5, z - .5), V(x, y + .5, z - .5), V(x, y + .5, z + .5), V(x, y - .5, z + .5)])
+
+
 # ---- projection ----------------------------------------------------------------------------------
 
 def test_angles_from_each_point_that_sees_the_anchor(house):

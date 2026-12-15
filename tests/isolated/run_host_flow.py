@@ -37,7 +37,15 @@ if s is not None:
     live = s.panel._live
     say("follow:", getattr(live, "follow_camera", None), "frozen:", getattr(live, "frozen_camera", None) is not None, "visible:", s.window.isVisible())
     say("ctx camera_changed:", ctx.camera_changed, "settings keys:", sorted(ctx.settings())[:6])
+    shown = []
+    from PySide6.QtWidgets import QDockWidget as _QD
+    _dock = _QD(); _dock.setWidget(panel)             # (as the program holds it)
+    _orig = app.show_panel
+    app.show_panel = lambda d, *a, **k: (shown.append(d), _orig(d, *a, **k))[1]
     ok = s.save()
+    from PySide6.QtWidgets import QApplication as _QA
+    for _ in range(10): _QA.processEvents()
+    say("Visita panel shown after saving:", len(shown) == 1 and shown[0] is _dock)
     say("save ->", ok, "alive:", s.alive, "undo steps:", len(panel.history.undo_stack) - n,
         "eye kept:", view.camera_state() == state, "state diff:", {k:(state[k],view.camera_state()[k]) for k in state if state[k]!=view.camera_state()[k]}, "360:", (view.extras.get("render_studio") or {}).get("output", {}).get("projection"))
     say("session cleared:", panel._session is None)

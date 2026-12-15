@@ -851,6 +851,21 @@ class VisitPanel(QWidget):
         if self._session is session:
             self._session, self._session_pid = None, None
 
+    def show_panel(self) -> None:
+        """This panel in front again (the window the settings were saved from is closing): its dock is raised, if it was hidden or
+        tabbed behind another."""
+        def raise_dock():
+            try:
+                from PySide6.QtWidgets import QDockWidget
+                node = self.parentWidget()
+                while node is not None and not isinstance(node, QDockWidget):
+                    node = node.parentWidget()
+                if node is not None:
+                    self.app.show_panel(node)
+            except Exception:  # noqa: BLE001 - no dock to raise: the panel stays as it is
+                pass
+        QTimer.singleShot(0, raise_dock)                     # after the window has closed, so it does not take the focus back
+
     def save_point_settings(self, pid: str, ctx) -> bool:
         """«Save the point's settings» (the window's primary action): the point takes what the window holds, as ONE undo step.
         False (the window stays open) when it could not."""
@@ -869,6 +884,7 @@ class VisitPanel(QWidget):
         self._done()
         self.say(tr("«{name}» updated: where you stand and look, layers, style and light.",
                     name=P.data_of(view).get("nom") or view.name))
+        self.show_panel()
         return True
 
     def save_map_settings(self, key: str, ctx) -> bool:
@@ -882,6 +898,7 @@ class VisitPanel(QWidget):
             return False
         self._done()
         self.say(tr("«{name}» updated: view, layers, style and light of the map.", name=view.name))
+        self.show_panel()
         return True
 
     def _open_host_window(self, panel, view) -> bool:

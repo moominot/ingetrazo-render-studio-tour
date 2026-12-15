@@ -58,7 +58,14 @@ class AddLabelTool(Tool):
             return
         text, icon = L.defaults_for(face, group)
         w = ctx.world
-        self.on_add(vp, (w.x(), w.y(), w.z()), L.world_normal(face, group), text, icon, ctx.screen)
+        ray = None
+        try:
+            _origin, direction = vp._pixel_to_ray(ctx.screen.x(), ctx.screen.y())
+            if direction is not None:
+                ray = (direction.x(), direction.y(), direction.z())
+        except Exception:  # noqa: BLE001 - a viewport without a pick ray: the face's own normal
+            ray = None
+        self.on_add(vp, (w.x(), w.y(), w.z()), L.world_normal(face, group, ray), text, icon, ctx.screen)
         vp.update()
 
     def status_clause(self) -> str:

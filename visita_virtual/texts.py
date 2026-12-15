@@ -380,6 +380,33 @@ _TABLE = {
     "Render Studio's preview is open: change the scene, the lights and the materials.": (
         "La vista prèvia de Render Studio és oberta: modifica l'escena, les llums i els materials.",
         "La vista previa de Render Studio está abierta: modifica la escena, las luces y los materiales."),
+    "Save the point's settings": (
+        'Desa els ajustos del punt',
+        'Guarda los ajustes del punto'),
+    'The point takes what you set here: style, light, materials and, if you moved, the view. It stays a 360° panorama. Closing the window without saving undoes the changes.': (
+        "El punt agafa el que has ajustat aquí: estil, llum, materials i, si t'has mogut, la vista. Continua sent un panorama 360°. Si tanques la finestra sense desar, es desfan els canvis.",
+        'El punto toma lo que has ajustado aquí: estilo, luz, materiales y, si te has movido, la vista. Sigue siendo un panorama 360°. Si cierras la ventana sin guardar, se deshacen los cambios.'),
+    "Set the sky, the light and the materials, then press «Save the point's settings».": (
+        'Ajusta el cel, la llum i els materials i prem «Desa els ajustos del punt».',
+        'Ajusta el cielo, la luz y los materiales y pulsa «Guarda los ajustes del punto».'),
+    'Save the changes?': (
+        'Vols desar els canvis?',
+        '¿Guardar los cambios?'),
+    'Save the changes of «{name}»?': (
+        'Vols desar els canvis de «{name}»?',
+        '¿Guardar los cambios de «{name}»?'),
+    'Save and close': (
+        'Desa i tanca',
+        'Guardar y cerrar'),
+    'Discard': (
+        'Descarta',
+        'Descartar'),
+    'The scene of that point is gone.': (
+        "L'escena d'aquest punt ja no hi és.",
+        'La escena de ese punto ya no está.'),
+    'The settings of the point could not be saved.': (
+        "No s'han pogut desar els ajustos del punt.",
+        'No se han podido guardar los ajustes del punto.'),
 }
 
 

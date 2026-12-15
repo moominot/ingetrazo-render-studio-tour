@@ -169,3 +169,77 @@ def two_zones(panel, app):
         P.add_point(app.history, app.scene, app.viewport.camera, (x, 1.0, 3.0), None, floor=b)
     panel.refresh()
     return a, b
+
+
+# ---- Render Studio, with and without its host API (no GPU, no Blender) ---------------------
+class FakeSession:
+    """What ``open_preview(host=…)`` gives back: the parts of Render Studio's ``HostSession`` the visit uses."""
+
+    def __init__(self, rs, spec: dict) -> None:
+        from types import SimpleNamespace
+        self.rs = rs
+        self.spec = SimpleNamespace(**{"on_close": None, **spec})
+        self.alive = True
+        self.dirty = False
+        self.closed = None                      # (reason, restore)
+
+    def _ctx(self):
+        from types import SimpleNamespace
+        return SimpleNamespace(camera=lambda: self.rs.camera, camera_changed=self.rs.camera_changed,
+                               settings=lambda: dict(self.rs.settings), scene_data=lambda: dict(self.rs.settings),
+                               dirty=self.dirty)
+
+    def save(self) -> bool:
+        action = next(a for a in self.spec.actions if a.get("primary"))
+        ok = action["callback"](self._ctx())
+        if ok is not False and action.get("closes", True):
+            self.close("saved", restore=False)
+        return ok is not False
+
+    def close(self, reason="host", restore=False) -> None:
+        if self.alive:
+            self.alive, self.closed = False, (reason, restore)
+            if callable(self.spec.on_close):
+                self.spec.on_close(reason)
+
+    def user_closes(self) -> bool:
+        """X / Esc: asks ``confirm_close`` when there are changes."""
+        if self.dirty and callable(self.spec.confirm_close):
+            answer = self.spec.confirm_close(self._ctx())
+            if answer == "cancel":
+                return False
+            if answer == "save":
+                return self.save()
+        self.close("discarded", restore=True)
+        return True
+
+
+class FakeRS:
+    """Render Studio's panel: ``host_api_version=1`` with the API, absent (a plain ``open_preview()``) without it."""
+
+    def __init__(self, camera, host_api: bool = True) -> None:
+        self.camera, self.camera_changed = camera, False
+        self.settings = {"output": {"projection": "360"}, "sky": {"turbidity": 3}}
+        self.opened_plain = 0
+        self.sessions: list = []
+        if host_api:
+            self.host_api_version = 1
+
+    def open_preview(self, host=None):
+        if host is None:
+            self.opened_plain += 1
+            return object()
+        for old in self.sessions:
+            old.close("replaced", restore=True)
+        s = FakeSession(self, host)
+        self.sessions.append(s)
+        return s
+
+    def studio_panel(self):
+        return self
+
+
+def install_fake_rs(app, rs) -> None:
+    from types import SimpleNamespace
+    dock = SimpleNamespace(widget=lambda: rs)
+    app.window = SimpleNamespace(extension_panels=lambda: {"extension_render_studio": dock})

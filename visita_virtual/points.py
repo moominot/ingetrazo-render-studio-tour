@@ -355,6 +355,25 @@ def update_point(history, scene, view, camera, style=None) -> bool:
     return run(history, mutate)
 
 
+def update_point_from_host(history, scene, view, camera, settings=None, camera_changed=False, style=None) -> bool:
+    """«Save the point's settings» of Render Studio's window (host API): the scene takes the layers and style of the live view and
+    the Render Studio ``settings`` the window holds (a dict in the document's format). ``camera`` is the camera of the window; it is
+    used only when the user navigated (``camera_changed``): otherwise the point keeps its own eye and direction exactly as they are.
+    ONE undo step; it stays a 360° point."""
+    def mutate(sc):
+        keep = None if camera_changed else view.camera_state()
+        cam = eye_camera(camera, tuple(camera.eye().toTuple()), tuple(camera.forward().toTuple()))
+        view.recapture(sc, cam, style)
+        if keep is not None:
+            view.set_camera_state(keep)
+        if isinstance(settings, dict) and settings:
+            extras = dict(view.extras)
+            extras[RS_KEY] = copy.deepcopy(settings)
+            view.extras = extras
+        force_360(view)
+    return run(history, mutate)
+
+
 def point_alt(view) -> float:
     """The eye height of a point above its floor."""
     return float(data_of(view).get("alt_ull") or DEFAULT_EYE)

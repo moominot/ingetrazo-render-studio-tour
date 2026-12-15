@@ -550,3 +550,143 @@ def test_update_point_shows_only_with_a_point_selected(made):
     assert panel.update_btn.isHidden()
     panel.tree.select_node("point", point_ids(panel)[0])
     assert not panel.update_btn.isHidden() and panel.update_btn.isEnabled()
+
+
+# ---- Render Studio's window as the tool of a point (host API 1) --------------------------------
+def _with_rs(panel, app, host_api=True):
+    from fakes import FakeRS, install_fake_rs
+    rs = FakeRS(app.viewport.camera, host_api)
+    install_fake_rs(app, rs)
+    return rs
+
+
+def test_with_the_host_api_the_preview_opens_the_window_with_one_save_button(made):
+    panel, app, _ = made
+    two_zones(panel, app)
+    rs = _with_rs(panel, app)
+    pid = point_ids(panel)[0]
+    panel.tree.select_node("point", pid)
+    panel.preview_btn.click()
+    (s,) = rs.sessions
+    assert rs.opened_plain == 0 and s.spec.id == "visita_virtual" and s.spec.title
+    (action,) = s.spec.actions
+    assert action["label"] == "Save the point's settings" and action["primary"] and action["closes"] and action["tooltip"]
+    assert panel._session is s and panel._session_pid == pid
+    assert panel.update_btn.isEnabled()                                # the old button stays
+
+
+def test_saving_in_the_window_updates_the_point_in_one_undo_step_and_keeps_the_eye(made):
+    panel, app, _ = made
+    two_zones(panel, app)
+    rs = _with_rs(panel, app)
+    pid = point_ids(panel)[0]
+    view = next(v for v in P.point_views(app.scene) if P.data_of(v)["id"] == pid)
+    state = dict(view.camera_state())
+    panel.tree.select_node("point", pid)
+    panel.preview_btn.click()
+    (s,) = rs.sessions
+    rs.settings = {"output": {"projection": "mono"}, "sky": {"turbidity": 6}}      # the user set the sky (and a wrong output)
+    s.dirty = True
+    n = len(app.history.undo_stack)
+    assert s.save()
+    assert len(app.history.undo_stack) == n + 1 and not s.alive and s.closed == ("saved", False)
+    assert view.extras[P.RS_KEY]["sky"] == {"turbidity": 6} and view.extras[P.RS_KEY]["output"]["projection"] == "360"
+    assert view.camera_state() == state                                 # no navigation: the eye and direction are the point's
+    assert panel._session is None
+    app.history.undo()
+    assert len(app.history.undo_stack) == n
+
+
+def test_a_navigated_view_is_saved_as_the_new_eye(made):
+    from PySide6.QtGui import QVector3D as V
+    panel, app, _ = made
+    two_zones(panel, app)
+    rs = _with_rs(panel, app)
+    pid = point_ids(panel)[0]
+    view = next(v for v in P.point_views(app.scene) if P.data_of(v)["id"] == pid)
+    panel.tree.select_node("point", pid)
+    panel.preview_btn.click()
+    import copy
+    cam = copy.copy(app.viewport.camera)
+    cam.target = V(3, 3, 1.2)
+    cam.yaw += 0.7
+    rs.camera, rs.camera_changed = cam, True
+    before = dict(view.camera_state())
+    assert rs.sessions[0].save()
+    assert view.camera_state() != before
+
+
+def test_a_failed_save_keeps_the_window_open(made):
+    panel, app, _ = made
+    two_zones(panel, app)
+    rs = _with_rs(panel, app)
+    panel.tree.select_node("point", point_ids(panel)[0])
+    panel.preview_btn.click()
+    (s,) = rs.sessions
+    rs.camera.perspective = False
+    assert s.save() is False and s.alive
+    assert "perspective" in panel.message.text()
+
+
+def test_leaving_the_point_with_the_window_open_asks_and_cancel_keeps_the_selection(made):
+    panel, app, _ = made
+    two_zones(panel, app)
+    rs = _with_rs(panel, app)
+    ids = point_ids(panel)
+    panel.tree.select_node("point", ids[0])
+    panel.preview_btn.click()
+    (s,) = rs.sessions
+    s.dirty = True
+    asked = []
+    panel.ask_save_changes = lambda name: asked.append(name) or "cancel"
+    panel.tree.select_node("point", ids[1])
+    assert asked and panel.current_id() == ids[0] and s.alive
+    panel.ask_save_changes = lambda name: "discard"
+    panel.tree.select_node("point", ids[1])
+    assert panel.current_id() == ids[1] and s.closed == ("discarded", True) and panel._session is None
+
+
+def test_leaving_the_point_can_save_and_without_changes_it_just_closes(made):
+    panel, app, _ = made
+    two_zones(panel, app)
+    rs = _with_rs(panel, app)
+    ids = point_ids(panel)
+    panel.tree.select_node("point", ids[0])
+    panel.preview_btn.click()
+    s = rs.sessions[0]
+    s.dirty = True
+    panel.ask_save_changes = lambda name: "save"
+    n = len(app.history.undo_stack)
+    panel.tree.select_node("point", ids[1])
+    assert s.closed == ("saved", False) and len(app.history.undo_stack) == n + 1 and panel.current_id() == ids[1]
+    panel.preview_btn.click()
+    s2 = rs.sessions[-1]
+    panel.ask_save_changes = lambda name: pytest.fail("nothing changed: nothing to ask")
+    panel.tree.select_node("point", ids[0])
+    assert s2.closed == ("host", True)
+
+
+def test_opening_again_replaces_the_window_and_closing_with_x_discards(made):
+    panel, app, _ = made
+    two_zones(panel, app)
+    rs = _with_rs(panel, app)
+    panel.tree.select_node("point", point_ids(panel)[0])
+    panel.preview_btn.click()
+    first = rs.sessions[0]
+    panel.preview_btn.click()
+    assert first.closed == ("host", True) or first.closed[0] in ("host", "replaced")
+    second = rs.sessions[-1]
+    assert second.alive and panel._session is second
+    second.dirty = True
+    panel.ask_save_changes = lambda name: "discard"
+    assert second.user_closes() and second.closed == ("discarded", True) and panel._session is None
+
+
+def test_without_the_host_api_the_old_way_opens_the_plain_preview(made):
+    panel, app, _ = made
+    two_zones(panel, app)
+    rs = _with_rs(panel, app, host_api=False)
+    panel.tree.select_node("point", point_ids(panel)[0])
+    panel.preview_btn.click()
+    assert rs.opened_plain == 1 and rs.sessions == [] and panel._session is None
+    assert panel.update_btn.isEnabled() and not panel.update_btn.isHidden()

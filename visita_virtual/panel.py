@@ -127,6 +127,8 @@ class VisitPanel(QWidget):
         self._rows: list = []                  # [(id, label)] shown in the list
         self._known: dict = {}                 # id -> name, as of the last refresh
         self._worker = None
+        self._session = None                   # Render Studio's window opened as the tool of a point (host API), or None
+        self._session_pid = None
         self._dialog = None
         self._pending = None
         self._cancel = threading.Event()
@@ -602,8 +604,14 @@ class VisitPanel(QWidget):
             return False
 
     # ---- the tree --------------------------------------------------------------------------
-    def _selected(self, item, _previous=None) -> None:
+    def _selected(self, item, previous=None) -> None:
         if self._loading or item is None:
+            return
+        if not self._leave_session(self.current_id()):          # «Save the changes?» was answered Cancel: stay where you were
+            if previous is not None:
+                self.tree.blockSignals(True)
+                self.tree.setCurrentItem(previous)
+                self.tree.blockSignals(False)
             return
         self._floor = self._zone_of_item(item)           # the zone you work on follows what you pick
         self._paint_map_column()
@@ -759,6 +767,8 @@ class VisitPanel(QWidget):
         name = P.data_of(view).get("nom") or view.name
         if not self._confirm(tr("Delete the point «{name}» and its scene?", name=name)):
             return
+        if self._session_alive() and self._session_pid == P.data_of(view).get("id"):
+            self._session.close("host", restore=True)
         if P.remove_point(self.history, self.scene, view):
             self._known.pop(P.data_of(view).get("id"), None)       # we did it: no warning
             self._done()
@@ -776,11 +786,111 @@ class VisitPanel(QWidget):
         except Exception:  # noqa: BLE001 - not here, or it could not be built
             return None
 
+    # ---- Render Studio's window as the tool of a point (its host API) -------------------------------
+    def _session_alive(self) -> bool:
+        return self._session is not None and bool(getattr(self._session, "alive", False))
+
+    def ask_save_changes(self, name: str) -> str:
+        """«Save the changes?» -> ``"save"``, ``"discard"`` or ``"cancel"`` (Render Studio's own question when it is there)."""
+        try:
+            import importlib
+            pkg = type(self._studio_panel()).__module__.rsplit(".", 1)[0]
+            return importlib.import_module(pkg + ".host_api").ask_save_changes(self.window() or self, name)
+        except Exception:  # noqa: BLE001 - no Render Studio question: ours
+            box = QMessageBox(self.window() or self)
+            box.setIcon(QMessageBox.Question)
+            box.setWindowTitle(tr("Save the changes?"))
+            box.setText(tr("Save the changes of «{name}»?", name=name))
+            save = box.addButton(tr("Save and close"), QMessageBox.AcceptRole)
+            discard = box.addButton(tr("Discard"), QMessageBox.DestructiveRole)
+            box.addButton(tr("Cancel"), QMessageBox.RejectRole)
+            box.exec()
+            return "save" if box.clickedButton() is save else "discard" if box.clickedButton() is discard else "cancel"
+
+    def _leave_session(self, new_pid, force: bool = False) -> bool:
+        """The selection goes to ``new_pid`` (``None``: not a point) while the window is open on a point: with changes it asks
+        «Save the changes?». False: the user said Cancel (or the save failed), so the selection must stay."""
+        s = self._session
+        if not self._session_alive() or (new_pid == self._session_pid and new_pid is not None and not force):
+            return True
+        if getattr(s, "dirty", False):
+            answer = self.ask_save_changes(self._session_name())
+            if answer == "cancel" or (answer == "save" and not s.save()):
+                return False
+            if answer == "save":
+                return True                                    # the save action closed the window
+            s.close("discarded", restore=True)
+        else:
+            s.close("host", restore=True)
+        return True
+
+    def _session_name(self) -> str:
+        view = next((v for v in P.point_views(self.scene) if P.data_of(v).get("id") == self._session_pid), None)
+        return (P.data_of(view).get("nom") or view.name) if view is not None else ""
+
+    def _session_closed(self, session, reason: str) -> None:
+        if self._session is session:
+            self._session, self._session_pid = None, None
+
+    def save_point_settings(self, pid: str, ctx) -> bool:
+        """«Save the point's settings» (the window's primary action): the point takes what the window holds, as ONE undo step.
+        False (the window stays open) when it could not."""
+        view = next((v for v in P.point_views(self.scene) if P.data_of(v).get("id") == pid), None)
+        if view is None:
+            self.say(tr("The scene of that point is gone."), warn=True)
+            return False
+        cam = ctx.camera()
+        if not getattr(cam, "perspective", True):
+            self.say(tr("Stand at the point first: the view is not in perspective (Camera ▸ Position Camera)."), warn=True)
+            return False
+        if not P.update_point_from_host(self.history, self.scene, view, cam, ctx.settings(), bool(ctx.camera_changed)):
+            self.say(tr("The settings of the point could not be saved."), warn=True)
+            return False
+        self._pending_sel = ("point", pid)
+        self._done()
+        self.say(tr("«{name}» updated: where you stand and look, layers, style and light.",
+                    name=P.data_of(view).get("nom") or view.name))
+        return True
+
+    def _open_host_window(self, panel, view) -> bool:
+        """Render Studio's own window with the point's buttons (its API 1). Returns False when it could not open."""
+        pid = str(P.data_of(view).get("id"))
+        name = P.data_of(view).get("nom") or view.name
+        spec = {
+            "id": "visita_virtual", "title": name,
+            "actions": [{"id": "save", "label": tr("Save the point's settings"), "icon": "save", "primary": True, "closes": True,
+                         "tooltip": tr("The point takes what you set here: style, light, materials and, if you moved, the view. "
+                                       "It stays a 360° panorama. Closing the window without saving undoes the changes."),
+                         "callback": lambda ctx, p=pid: self.save_point_settings(p, ctx)}],
+            "confirm_close": lambda ctx, n=name: self.ask_save_changes(n),
+        }
+        session = panel.open_preview(host=spec)
+        if session is None:
+            return False
+        self._session, self._session_pid = session, pid
+        spec_obj = getattr(session, "spec", None)
+        if spec_obj is not None:
+            spec_obj.on_close = lambda reason, s=session: self._session_closed(s, reason)
+        return True
+
     def edit_light_here(self) -> None:
         view = self._current_view()
-        if view is not None:
-            self._show_scene(view)
+        if view is not None and not self._leave_session(self.current_id(), force=True):
+            return
         panel = self._studio_panel()
+        host = view is not None and panel is not None and getattr(panel, "host_api_version", 0) >= 1
+        if view is not None and host:
+            # The window remembers the camera it opens with: the point's own, at once (a glide would be caught half way).
+            view.apply(self.scene, self.app.viewport.camera)
+            self._done()
+        elif view is not None:
+            self._show_scene(view)
+        if host:
+            if self._open_host_window(panel, view):
+                self.say(tr("Set the sky, the light and the materials, then press «Save the point's settings»."))
+            else:
+                self.say(tr("Render Studio could not open its preview (is Blender found?)."), warn=True)
+            return
         if panel is None or not hasattr(panel, "open_preview"):
             self.say(tr("Render Studio is not here. Set the light with the usual preview, then press Update point."),
                      warn=True)

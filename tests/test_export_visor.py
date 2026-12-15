@@ -45,7 +45,7 @@ def test_tag_html_reaches_the_page_and_cannot_close_the_script(tmp_path, assets)
 
 def test_viewer_has_a_whitelist_and_safe_links():
     m = re.search(r"var OKT = \{([^}]*)\}", JS)
-    assert set(re.findall(r"(\w+): 1", m.group(1))) == {"B", "STRONG", "I", "EM", "U", "BR", "P", "UL", "OL", "LI", "H3", "H4", "A"}
+    assert set(re.findall(r"(\w+): 1", m.group(1))) == {"B", "STRONG", "I", "EM", "U", "BR", "P", "UL", "OL", "LI", "H3", "H4", "A", "IMG"}
     assert "DOMParser" in JS  and "tb.innerHTML" not in JS     # rebuilt node by node, never innerHTML
     assert 'rel", "noopener noreferrer"' in JS and 'target", "_blank"' in JS and "(https?:\\/\\/|mailto:)" in JS
     assert "white-space:pre-line" in (Path(__file__).resolve().parents[1] / "visita_virtual/export/templates/base.css").read_text(encoding="utf-8")
@@ -90,7 +90,9 @@ EVIL = ('<h3>T<script>document.title="PWN1"</script></h3>'
         '<p onclick="document.title=\'PWN5\'" style="position:fixed">ok <b onmouseover="document.title=\'PWN6\'">bold</b></p>'
         '<a href="javascript:document.title=\'PWN7\'">a</a><a href=" jav&#x09;ascript:document.title=\'PWN8\'">b</a>'
         '<a href="data:text/html,x">c</a><a href="https://example.org/x" onclick="document.title=\'PWN9\'">good</a>'
-        '<form action="https://evil.example"><input name=x></form>')
+        '<form action="https://evil.example"><input name=x></form>'
+        '<img src="https://evil.example/t.gif" alt="remote"><img src="data:image/svg+xml;base64,PHN2Zy8+" alt="svg">'
+        '<img src="javascript:document.title=\'PWN11\'"><img src=" data:image/png;base64,AAAA" onerror="document.title=\'PWN12\'" alt="pic" width="40" height="30" style="x">')
 
 
 @pytest.mark.skipif(_browser() is None, reason="no Chrome/Edge found")
@@ -106,7 +108,14 @@ def test_malicious_tag_runs_nothing_in_a_browser(tmp_path, assets):
     assert "<title>SAFE" in dom or "SAFE · A" in dom
     assert "PWN" not in dom.split("<body")[0]                                  # title untouched: nothing ran
     body = dom.split('<div id="marks"')[1].split('<div id="fade"')[0]
-    assert "<script" not in body and "<img" not in body and "<iframe" not in body and "<svg onload" not in body and "<form" not in body
+    assert "<script" not in body and "<iframe" not in body and "<svg onload" not in body and "<form" not in body
     assert " onclick" not in body and " onmouseover" not in body and "javascript:" not in body and "data:text" not in body and "style=\"position" not in body
     assert 'href="https://example.org/x" target="_blank" rel="noopener noreferrer"' in body
+    assert body.count("<img") == 1 and 'src="data:image/png;base64,AAAA"' in body and 'width="40" height="30"' in body   # only the embedded one survives
+    assert "evil.example/t.gif" not in body and "svg+xml" not in body and "onerror" not in body
     assert "<b>bold</b>" in body and "plain &lt;b&gt;not bold&lt;/b&gt;" in body        # plain text stays text
+
+
+def test_viewer_only_takes_embedded_images():
+    assert "data:image\\/(jpeg|png|webp);base64[,]" in JS and "lightbox" in JS and "closeLightbox" in JS
+    assert "http" not in JS.split("var IMGRE")[1].split("\n")[0]

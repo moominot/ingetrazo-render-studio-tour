@@ -10,15 +10,15 @@
     ca: { panel: "Panell", view: "Vista", points: "Punts", gyro: "Giroscopi: mou el mòbil per mirar al voltant", cardboard: "Ulleres de cartró (Cardboard): posa el mòbil horitzontal",
           vr: "Ulleres de realitat virtual", fullscreen: "Pantalla completa", nogl: "Aquest navegador no pot mostrar el 360° (falta WebGL). Es mostra la imatge plana; fes servir la llista de punts per canviar de vista.",
           nogyro: "Aquest dispositiu no té giroscopi (o no deixa llegir-lo).", gyrodenied: "Permís del giroscopi denegat.", vrfail: "No s'ha pogut entrar en VR: ",
-          loading: "Carregant…", loadfail: "No s'ha pogut carregar la imatge.", goto: "Vés a ", map: "Mapa", mapexp: "Amplia el mapa", mapclose: "Tanca el mapa" },
+          loading: "Carregant…", loadfail: "No s'ha pogut carregar la imatge.", goto: "Vés a ", map: "Mapa", mapexp: "Amplia el mapa", mapclose: "Tanca el mapa", tags: "Mostra o amaga les etiquetes" },
     es: { panel: "Panel", view: "Vista", points: "Puntos", gyro: "Giroscopio: mueve el móvil para mirar alrededor", cardboard: "Gafas de cartón (Cardboard): pon el móvil en horizontal",
           vr: "Gafas de realidad virtual", fullscreen: "Pantalla completa", nogl: "Este navegador no puede mostrar el 360° (falta WebGL). Se muestra la imagen plana; usa la lista de puntos para cambiar de vista.",
           nogyro: "Este dispositivo no tiene giroscopio (o no deja leerlo).", gyrodenied: "Permiso del giroscopio denegado.", vrfail: "No se ha podido entrar en VR: ",
-          loading: "Cargando…", loadfail: "No se ha podido cargar la imagen.", goto: "Ir a ", map: "Mapa", mapexp: "Ampliar el mapa", mapclose: "Cerrar el mapa" },
+          loading: "Cargando…", loadfail: "No se ha podido cargar la imagen.", goto: "Ir a ", map: "Mapa", mapexp: "Ampliar el mapa", mapclose: "Cerrar el mapa", tags: "Mostrar u ocultar las etiquetas" },
     en: { panel: "Panel", view: "View", points: "Points", gyro: "Gyroscope: move your phone to look around", cardboard: "Cardboard headset: put the phone in landscape",
           vr: "Virtual reality headset", fullscreen: "Fullscreen", nogl: "This browser cannot show the 360° view (WebGL is missing). The flat image is shown; use the list of points to change view.",
           nogyro: "This device has no gyroscope (or does not allow reading it).", gyrodenied: "Gyroscope permission denied.", vrfail: "Could not enter VR: ",
-          loading: "Loading…", loadfail: "The image could not be loaded.", goto: "Go to ", map: "Map", mapexp: "Enlarge the map", mapclose: "Close the map" }
+          loading: "Loading…", loadfail: "The image could not be loaded.", goto: "Go to ", map: "Map", mapexp: "Enlarge the map", mapclose: "Close the map", tags: "Show or hide the tags" }
   };
   var L = I18N[T.lang] || I18N.en;
   document.querySelectorAll("[data-i]").forEach(function (e) { e.textContent = L[e.getAttribute("data-i")] || ""; });
@@ -115,12 +115,14 @@
   function touch(id) { var i = st.order.indexOf(id); if (i >= 0) st.order.splice(i, 1); st.order.push(id); }
 
   /* ---------- rich text of the tags: whitelist, rebuilt node by node (nothing from the manifest is trusted) ---------- */
-  var OKT = { B: 1, STRONG: 1, I: 1, EM: 1, U: 1, BR: 1, P: 1, UL: 1, OL: 1, LI: 1, H3: 1, H4: 1, A: 1 };
+  var OKT = { B: 1, STRONG: 1, I: 1, EM: 1, U: 1, BR: 1, P: 1, UL: 1, OL: 1, LI: 1, H3: 1, H4: 1, A: 1, IMG: 1 };
   var DROPT = { SCRIPT: 1, STYLE: 1, TEMPLATE: 1, IFRAME: 1, OBJECT: 1, EMBED: 1, NOSCRIPT: 1, SVG: 1, MATH: 1, TITLE: 1, HEAD: 1, TEXTAREA: 1, SELECT: 1, OPTION: 1, AUDIO: 1, VIDEO: 1, CANVAS: 1, FRAME: 1, FRAMESET: 1, APPLET: 1 };
   function safeUrl(v) {                                /* only http(s) and mailto; blanks and control characters cannot hide a scheme */
     v = String(v || "").replace(/[\u0000-\u0020\u007f-\u00a0\u00ad\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u2064\u3000\ufeff]/g, "");
     return /^(https?:\/\/|mailto:)[^\s]/i.test(v) ? v : "";
   }
+  var IMGRE = /^data:image\/(jpeg|png|webp);base64[,][A-Za-z0-9+\/]+={0,2}$/i;   /* embedded pictures only: nothing is ever fetched from the network */
+  function dimOf(v) { v = parseInt(v, 10); return v > 0 && v < 4000 ? String(v) : ""; }
   function copyClean(src, dst, depth) {
     if (depth > 24) { dst.appendChild(document.createTextNode(src.textContent || "")); return; }
     for (var n = src.firstChild; n; n = n.nextSibling) {
@@ -130,6 +132,14 @@
       if (DROPT[tag]) continue;
       if (!OKT[tag]) { copyClean(n, dst, depth + 1); continue; }     /* unknown tag: keep its text, lose the tag */
       var e = document.createElement(tag.toLowerCase());
+      if (tag === "IMG") {
+        var u = String(n.getAttribute("src") || "").trim();
+        if (!IMGRE.test(u)) continue;                                  /* any other source: the picture is dropped */
+        e.setAttribute("src", u); e.setAttribute("alt", String(n.getAttribute("alt") || "").slice(0, 300));
+        var iw = dimOf(n.getAttribute("width")), ih = dimOf(n.getAttribute("height"));
+        if (iw && ih) { e.setAttribute("width", iw); e.setAttribute("height", ih); }   /* both or none: the box keeps its shape while loading */
+        dst.appendChild(e); continue;
+      }
       if (tag === "A") {
         var h = safeUrl(n.getAttribute("href"));
         if (!h) { copyClean(n, dst, depth + 1); continue; }
@@ -281,6 +291,7 @@
   cv.addEventListener("wheel", function (e) { e.preventDefault(); st.fov += e.deltaY * 0.05; clampv(); dirty = true; }, { passive: false });
   window.addEventListener("resize", function () { dirty = true; });
   window.addEventListener("keydown", function (e) {
+    if (lb) { if (e.key === "Escape") { closeLightbox(); e.preventDefault(); } return; }
     if (big.open) { if (e.key === "Escape") { closeBig(); e.preventDefault(); } return; }   /* the full-screen map owns the keyboard */
     var k = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[e.key];
     if (k) { st.yaw += k[0]; st.pitch += k[1]; clampv(); dirty = true; e.preventDefault(); return; }
@@ -288,6 +299,7 @@
     else if (e.key === "-" || e.key === "PageDown") { st.fov += 5; clampv(); dirty = true; }
     else if (e.key === "f" || e.key === "F") toggleFull();
     else if (e.key === "m" || e.key === "M") $("togg").click();
+    else if ((e.key === "t" || e.key === "T") && anyTags) tgb.click();
     else if (e.key === "Escape" && isVR()) vrOff();
   });
 
@@ -314,10 +326,24 @@
       if (!was) { el.classList.add("open"); b.setAttribute("aria-expanded", "true"); dirty = true; }
     });
     tt.addEventListener("click", function (e) {         /* a click on the preview of the text opens it whole (links inside keep working) */
-      e.stopPropagation(); if (el.classList.contains("open") || e.target.closest("a")) return;
+      e.stopPropagation();
+      if (e.target.tagName === "IMG" && el.classList.contains("open")) { lightbox(e.target); return; }
+      if (el.classList.contains("open") || e.target.closest("a")) return;
       closeTags(); el.classList.add("open"); b.setAttribute("aria-expanded", "true"); dirty = true;
     });
     overlay.appendChild(el); marks.push({ el: el, yaw: g.yaw, pitch: g.pitch });
+  }
+  var lb = null;
+  function lightbox(img) {                             /* a picture of a tag, large; a click, a tap or Esc puts it back */
+    if (lb) return;
+    lb = document.createElement("div"); lb.id = "imgov"; lb.setAttribute("role", "dialog"); lb.setAttribute("aria-modal", "true");
+    var im = document.createElement("img"); im.src = img.getAttribute("src"); im.alt = img.alt || ""; lb.appendChild(im); document.body.appendChild(lb);
+    lb.addEventListener("click", closeLightbox);
+    requestAnimationFrame(function () { if (lb) lb.classList.add("on"); });
+  }
+  function closeLightbox() {
+    var o = lb; if (!o) return; lb = null; o.classList.remove("on");
+    setTimeout(function () { if (o.parentNode) o.parentNode.removeChild(o); }, reduced() ? 0 : 260);
   }
   function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
   function setActive(id) {
@@ -589,6 +615,15 @@
     else (el.requestFullscreen || el.webkitRequestFullscreen || function () {}).call(el);
   }
   $("full").addEventListener("click", toggleFull);
+  var anyTags = T.points.some(function (p) { return (p.tags || []).length; }), tgb = $("tagsbtn");
+  function setTags(on) {                               /* show/hide all the tags; the choice is remembered in this browser */
+    document.body.classList.toggle("notags", !on); tgb.classList.toggle("off", !on); tgb.setAttribute("aria-pressed", String(!on));
+    if (!on) closeTags(); try { localStorage.setItem("visita-notags", on ? "" : "1"); } catch (x) {}
+  }
+  if (anyTags) {
+    tgb.hidden = false; tgb.addEventListener("click", function () { setTags(document.body.classList.contains("notags")); });
+    var hid = ""; try { hid = localStorage.getItem("visita-notags") || ""; } catch (x) {} if (hid) setTags(false);
+  }
   $("togg").addEventListener("click", function () { document.body.classList.toggle("side-off"); setTimeout(function () { dirty = true; }, 50); });
 
   /* ---------- gyroscope and Cardboard ---------- */
@@ -665,7 +700,7 @@
     if (ok) { $("xrbtn").hidden = false; $("xrbtn").addEventListener("click", function () { if (xr.s) xr.s.end(); else xrOn(); }); }
   }).catch(function () {});
 
-  window.TOURTEST = { gyroOn: gyroOn, vrOn: vrOn, vrOff: vrOff, onOri: onOri, gy: gy, show: show, go: go, clean: function (h) { var d = document.createElement("div"); d.appendChild(cleanHtml(h)); return d.innerHTML; }, openMap: openBig, closeMap: closeBig, big: big };
+  window.TOURTEST = { gyroOn: gyroOn, vrOn: vrOn, vrOff: vrOff, onOri: onOri, gy: gy, show: show, go: go, closeLightbox: closeLightbox, clean: function (h) { var d = document.createElement("div"); d.appendChild(cleanHtml(h)); return d.innerHTML; }, openMap: openBig, closeMap: closeBig, big: big };
   var hash = ""; try { hash = decodeURIComponent(location.hash.slice(1)); } catch (x) {}
   var startId = byId[hash] ? hash : (byId[T.start] ? T.start : T.points[0].id);
   show(startId, byId[hash] || !T.start_yaw ? undefined : T.start_yaw, true);

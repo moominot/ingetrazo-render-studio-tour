@@ -54,13 +54,15 @@ El manifest és un JSON que descriu la visita. `visita_virtual.export.build.buil
 
 ### HTML de les etiquetes (`tags[].html`)
 
-Subconjunt segur: `b`, `strong`, `i`, `em`, `u`, `br`, `p`, `ul`, `ol`, `li`, `h3`, `h4` i `a`. **Cap atribut** excepte `href` a `a`, i només amb esquema `http:`, `https:` o `mailto:`. Res d'estils, classes, imatges, `script`, `style`, `iframe`, `svg`, esdeveniments (`onclick`, `onerror`…) ni `javascript:`/`data:`. Exemple:
+Subconjunt segur: `b`, `strong`, `i`, `em`, `u`, `br`, `p`, `ul`, `ol`, `li`, `h3`, `h4`, `a` i `img`. **Cap atribut** excepte `href` a `a` (només amb esquema `http:`, `https:` o `mailto:`) i, a `img`, `src`, `alt`, `width` i `height` (vegeu «Imatges»). Res d'estils, classes, imatges, `script`, `style`, `iframe`, `svg`, esdeveniments (`onclick`, `onerror`…) ni `javascript:`/`data:`. Exemple:
 
 ```json
 {"yaw": 30, "pitch": 5, "icon": "material",
  "text": "Gres porcel·lànic\nFormat 60×60\nMés informació",
  "html": "<h3>Gres porcel·lànic</h3><p>Format <b>60×60</b>, <i>mat</i>.</p><ul><li>Rectificat</li><li>Classe 3</li></ul><p><a href=\"https://exemple.cat/gres\">Més informació</a></p>"}
 ```
+
+**Imatges (`img`).** L'exportador les **incrusta**: la imatge enganxada s'escala (uns 480 px d'ample és suficient; JPEG o WebP) i va dins `html` com a `<img src="data:image/jpeg;base64,…" alt="descripció" width="480" height="320">`. Així la visita continua sent un sol fitxer i funciona sense connexió. El visor només accepta `src` amb `data:image/jpeg|png|webp;base64,…`: qualsevol altra font (`http(s):`, `svg+xml`, rutes, `javascript:`) fa que la imatge es descarti, i **mai** es demana res a la xarxa (així ningú no pot rastrejar qui obre la visita). `alt` s'admet com a text (màx. 300 caràcters); `width` i `height` només si són tots dos enters positius (reserven la forma de la imatge mentre carrega). Estil: `max-width:100%`. Pes aproximat: 30–60 KB per imatge de 480 px; convé escalar-les i no passar-se amb el nombre per etiqueta. Un toc sobre una imatge d'una etiqueta oberta l'amplia a pantalla completa (un toc o `Esc` la tanca).
 
 **Defensa en profunditat:** l'exportador neteja, però el visor **torna a netejar** sempre: analitza l'`html` amb `DOMParser` (inert), i reconstrueix l'arbre node a node amb aquesta llista blanca (un element desconegut perd l'etiqueta i conserva el text; `script`, `style`, `iframe`, `svg`… es descarten amb el contingut; un `a` amb `href` no permès perd l'enllaç). Els `a` s'obren en pestanya nova amb `target="_blank" rel="noopener noreferrer"`. `html` ha de ser text (`tag_html` si no); no es valida el contingut, el visor no es refia de res.
 
@@ -121,7 +123,7 @@ Navegació: arrossegar (ratolí/dit, amb una mica d'inèrcia), roda o pessic (zo
 
 **Viatge entre panos:** la fletxa fa girar la vista (corba suau, 220–650 ms) mentre es precarrega el pano de destí; després, ~0,8 s d'«efecte túnel»: zoom radial que accelera cap al punt de fuga, desenfocament radial i vinyeta que es tanca i s'obre, i fusió (crossfade al shader) amb el pano nou, que arriba mirant endavant. Una sola passada de shader (4 mostres per pano) només mentre dura; les textures ja són carregades. Triar un punt a la llista o al mapa fa el mateix túnel (sense gir previ). Amb giroscopi, Cardboard, WebXR i sense WebGL es manté el fos a negre de sempre; amb `prefers-reduced-motion`, una fusió de 0,2 s sense gir ni zoom.
 
-Botons: panell, mapa, giroscopi i Cardboard (només en dispositius tàctils), VR (només si el navegador detecta unes ulleres), pantalla completa. Sense WebGL es mostra la imatge plana i la llista de punts.
+**Amagar etiquetes:** si la visita en té, la barra porta un botó (icona d'etiqueta, tecla `T`) que les amaga o les mostra totes; el visor recorda l'elecció en aquest navegador (`localStorage`, clau `visita-notags`). Botons: panell, etiquetes, mapa, giroscopi i Cardboard (només en dispositius tàctils), VR (només si el navegador detecta unes ulleres), pantalla completa. Sense WebGL es mostra la imatge plana i la llista de punts.
 
 Giroscopi, Cardboard i WebXR demanen **HTTPS** (o `localhost`) al mòbil: des d'un fitxer local poden no funcionar, sobretot a iOS. Cardboard: pantalla partida amb distorsió de lent, cercle a terra a cada enllaç; mirar-lo 1,4 s o tocar la pantalla hi viatja. El mateix a WebXR.
 

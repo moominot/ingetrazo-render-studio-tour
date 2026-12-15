@@ -553,6 +553,30 @@ def test_the_foot_has_only_preview_and_generate_and_preview_follows_the_selectio
     assert not any(c[0] == "html" for c in calls.log)                     # the preview never makes the visit
 
 
+def test_zones_take_the_room_and_export_stays_at_the_bottom(made):
+    from PySide6.QtWidgets import QApplication
+    panel, app, _ = made
+    two_zones(panel, app)
+    panel.resize(260, 1100)
+    panel.show()
+    for _ in range(5):
+        QApplication.processEvents()
+    page = panel.scroll.widget()
+    zones, export = panel.zones_card, panel.export_card
+    assert zones.height() > zones.sizeHint().height() + 200                # tall panel: the extra height is Zones'
+    assert page.height() - (export.y() + export.height()) <= 8             # Export touches the bottom
+    assert export.height() <= export.sizeHint().height() + 2               # …and never grows
+    zones.set_open(False)
+    for _ in range(5):
+        QApplication.processEvents()
+    assert zones.height() < 60                                             # folded: only its header
+    assert page.height() - (export.y() + export.height()) <= 8             # Export is still at the bottom
+    zones.set_open(True)
+    for _ in range(5):
+        QApplication.processEvents()
+    assert zones.height() > zones.sizeHint().height() + 200
+
+
 def test_update_point_shows_only_with_a_point_selected(made):
     panel, app, _ = made
     two_zones(panel, app)

@@ -149,8 +149,10 @@ class VisitPanel(QWidget):
         lay.setSpacing(6)
         self.labels = LabelsCard(self)          # the labels: the tool, the marks, the eye (labels_panel.py)
         self._build_zones(lay)
-        self._build_export(lay)
-        lay.addStretch(1)
+        lay.addStretch(0)                       # (takes the free room only while Zones is folded)
+        self._page_lay = lay
+        self._build_export(lay)                 # Export never grows: it stays at the bottom, and Zones has the room in between
+        self._balance_room()
         root.addWidget(scroll, 1)
         self._build_foot(root)
         self.setStyleSheet(flat_style())
@@ -214,7 +216,7 @@ class VisitPanel(QWidget):
         self.tree.map_clicked.connect(self._map_clicked)
         self.tree.nudge.connect(self.move_in_order)
         self.tree.delete_pressed.connect(self.remove_selected)
-        box.addWidget(self.tree)
+        box.addWidget(self.tree, 1)             # the tree takes all the height the card is given
         # the main buttons, big: new zone, new point, new label
         main = QHBoxLayout()
         main.setContentsMargins(0, 0, 0, 0)
@@ -258,7 +260,22 @@ class VisitPanel(QWidget):
         self.rs_note = _caption(tr("Render Studio is not here: the points are made without its settings (sky, "
                                    "light, looks)."), grey=True)
         box.addWidget(self.rs_note)
-        lay.addWidget(card)
+        lay.addWidget(card, 1)
+        fold = card.set_open
+
+        def set_open(on, _fold=fold):
+            _fold(on)
+            self._balance_room()
+        card.set_open = set_open                # (a click on the title calls it)
+
+    def _balance_room(self) -> None:
+        """The room left in the panel goes to Zones; folded, it goes under it so that Export stays at the bottom."""
+        lay = getattr(self, "_page_lay", None)
+        if lay is None:
+            return
+        opened = self.zones_card.is_open()
+        lay.setStretch(0, 1 if opened else 0)
+        lay.setStretch(1, 0 if opened else 1)
 
     def _build_export(self, lay) -> None:
         card = self.export_card = Card(tr("Export"), "export", icon="export", kind="column")

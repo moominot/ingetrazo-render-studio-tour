@@ -564,6 +564,8 @@ def test_zones_take_the_room_and_export_stays_at_the_bottom(made):
     page = panel.scroll.widget()
     zones, export = panel.zones_card, panel.export_card
     assert zones.height() > zones.sizeHint().height() + 200                # tall panel: the extra height is Zones'
+    assert panel.tree.height() > panel.tree.minimumHeight() + 200          # …and it is the tree that takes it (no gaps round it)
+    assert panel.tree.maximumHeight() > 10000
     assert page.height() - (export.y() + export.height()) <= 8             # Export touches the bottom
     assert export.height() <= export.sizeHint().height() + 2               # …and never grows
     zones.set_open(False)

@@ -507,7 +507,10 @@ class VisitPanel(QWidget):
     def _fit_tree(self) -> None:
         row = self.tree.sizeHintForRow(0)
         row = row if row > 0 else 24
-        self.tree.setFixedHeight(max(4, min(self.tree.visible_rows(), 12)) * row + 8)
+        # Never fixed: the tree takes all the height the panel has (its card is the one that grows). Its least is what its
+        # rows need, up to eight, so that a short panel shows a scroll bar before the cards are squeezed.
+        self.tree.setMinimumHeight(max(4, min(self.tree.visible_rows(), 8)) * row + 8)
+        self.tree.setMaximumHeight(16777215)
 
     def _expanded(self, item, opened: bool) -> None:
         if self._loading:

@@ -27,10 +27,10 @@ win = panel.labels.popover
 panel.labels.edit_label(lid)
 win.resize(460, 420)
 flags = win.windowFlags()
-say("window type:", int(flags & Qt.WindowType_Mask), "== Qt.Window", int(Qt.Window), "isWindow", win.isWindow(), "modal", win.isModal())
-say("hints title/min/max/close:", [bool(flags & f) for f in (Qt.WindowTitleHint, Qt.WindowMinimizeButtonHint, Qt.WindowMaximizeButtonHint, Qt.WindowCloseButtonHint)])
+say("window type:", int(flags & Qt.WindowType_Mask), "== Qt.Dialog", int(Qt.Dialog), "isWindow", win.isWindow(), "modal", win.isModal())
+say("close hint:", bool(flags & Qt.WindowCloseButtonHint), "same flags as PointDialog:", int(flags) == int(dialogs.ZoneDialog(panel, type("F", (), {"name": "z", "color": "#e8742a"})()).windowFlags()))
 say("frameless/tool/popup/ontop:", [bool(flags & f) for f in (Qt.FramelessWindowHint, Qt.WindowStaysOnTopHint)], "tool" if (flags & Qt.WindowType_Mask) == Qt.Tool else "not tool")
-say("done button:", type(win.done).__name__, win.done.text(), "icon", not win.done.icon().isNull(), "same class as OK of PointDialog:",
+say("done button:", type(win.ok_button).__name__, win.ok_button.text(), "icon", not win.ok_button.icon().isNull(), "same class as OK of PointDialog:",
     type(dialogs._buttons(win).button(dialogs.QDialogButtonBox.Ok)).__name__)
 win.grab().save(str(out / "label-window.png"))
 dlg = dialogs.ZoneDialog(panel, type("F", (), {"name": "Zone", "color": "#e8742a"})())

@@ -156,10 +156,10 @@ def test_edit_opens_the_window_and_every_change_is_one_undo_step(made):
     win.form.icon_box.activated.emit(win.form.icon_box.currentIndex())
     win.finish()
     a = L.get(app.scene, "e1")
-    assert (a["text"], a["icon"]) == ("Lime plaster", "door") and len(app.history.undo_stack) == n + 2       # the icon, the text
+    assert (a["text"], a["icon"]) == ("Lime plaster", "door") and len(app.history.undo_stack) == n + 1       # text and icon together
     panel.edit_selected()
     win.finish()                                                         # nothing was changed: no step
-    assert len(app.history.undo_stack) == n + 2
+    assert len(app.history.undo_stack) == n + 1
 
 
 def test_double_click_edits_and_look_and_remove_work_on_a_label(made):

@@ -193,6 +193,7 @@ _TABLE = {
     "On the map {name} these points are outside its view and are left off it: {names}. Widen the map's view to show them.": (
         "Al mapa {name} aquests punts són fora de la seva vista i no hi surten: {names}. Amplia la vista del mapa per mostrar-los.",
         'En el mapa {name} estos puntos quedan fuera de su vista y no aparecen: {names}. Amplía la vista del mapa para mostrarlos.'),
+    "Store what you wrote (Ctrl+Enter).": ("Desa el que has escrit (Ctrl+Retorn).", "Guarda lo que has escrito (Ctrl+Retorno)."),
     # labels
     'Labels': ('Etiquetes', 'Etiquetas'),
     'Add label': ('Afegeix etiqueta', 'Añade etiqueta'),

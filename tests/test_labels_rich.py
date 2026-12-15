@@ -551,6 +551,8 @@ def test_a_click_opens_the_window_and_writing_there_is_one_undo_step_each(made):
     click(panel, app)
     lc.popover.form.icon_box.setCurrentIndex(lc.popover.form.icon_box.findData("door"))
     lc.popover.form.icon_box.activated.emit(lc.popover.form.icon_box.currentIndex())
+    assert L.get(app.scene, "e2")["icon"] == "info"                 # nothing is stored until OK
+    lc.popover.accept()
     assert L.get(app.scene, "e2")["icon"] == "door"
     app.history.undo()
     assert L.get(app.scene, "e2")["icon"] == "info"
@@ -566,15 +568,13 @@ def test_the_edit_window_is_the_one_that_opens_on_the_click(made):
     click(panel, app)
     first = lc.popover
     win = first
+    assert win.isVisible()
     flags = win.windowFlags()
-    assert flags & Qt.WindowType_Mask == Qt.Window and win.isWindow()                          # an ordinary top-level window
-    for bad in (Qt.FramelessWindowHint, Qt.WindowStaysOnTopHint, Qt.CustomizeWindowHint):
-        assert not flags & bad, bad
-    for good in (Qt.WindowTitleHint, Qt.WindowMinimizeButtonHint, Qt.WindowMaximizeButtonHint, Qt.WindowCloseButtonHint):
-        assert flags & good, good                                                              # the system's own buttons
-    assert not win.isModal()
+    assert flags & Qt.WindowType_Mask == Qt.Dialog and win.isWindow()                          # a dialog like the extension's others
+    assert not flags & Qt.FramelessWindowHint and not flags & Qt.WindowStaysOnTopHint and flags & Qt.WindowCloseButtonHint
+    assert win.isModal() and win.parent() is not None                                           # modal, hanging from the program's window
     from PySide6.QtWidgets import QDialogButtonBox, QPushButton, QToolButton
-    assert isinstance(win.ok_button, QPushButton) and win.findChild(QDialogButtonBox) is not None and not win.findChildren(QToolButton, "done")
+    assert isinstance(win.ok_button, QPushButton) and win.findChild(QDialogButtonBox) is not None
     assert win.isSizeGripEnabled() and win.minimumSize() != win.maximumSize()                   # and resized
     win.form.set_values("", "info")
     win.form.text.setPlainText("one\ntwo")
@@ -588,6 +588,25 @@ def test_the_edit_window_is_the_one_that_opens_on_the_click(made):
     assert lc.popover is first and first.isVisible() and first.label_id == "e1"                 # editing: the same window
     assert first.form.source() == "one\ntwo" and first.form.icon_box.currentData() == "plant"
     assert first.windowTitle()
+
+
+def test_cancel_and_escape_throw_the_changes_away_and_ok_keeps_them_as_one_step(made, qapp):
+    panel, app = made
+    lc = panel.labels
+    click(panel, app)
+    win = lc.popover
+    n = len(app.history.undo_stack)
+    win.form.set_values("", "info")
+    win.form.text.setPlainText("lost")
+    win.form._commit_text()
+    win.reject()
+    assert not win.isVisible() and L.get(app.scene, "e1")["text"] == "" and len(app.history.undo_stack) == n
+    lc.edit_label("e1")
+    win.form.text.setPlainText("kept")
+    win.form.icon_box.setCurrentIndex(win.form.icon_box.findData("star"))
+    win.form.icon_box.activated.emit(win.form.icon_box.currentIndex())
+    win.accept()
+    assert (L.get(app.scene, "e1")["text"], L.get(app.scene, "e1")["icon"]) == ("kept", "star") and len(app.history.undo_stack) == n + 1
 
 
 def test_the_window_remembers_its_size_and_place(made):
@@ -733,6 +752,7 @@ def test_pasting_a_picture_from_the_clipboard(made, qapp):
     mime.setImageData(_photo(qapp))
     assert lc.popover.form.text.canInsertFromMimeData(mime)
     lc.popover.form.text.insertFromMimeData(mime)
+    lc.popover.accept()
     assert L.get(app.scene, "e1")["images"] and "[img 1]" in L.get(app.scene, "e1")["text"]
     mime2 = QMimeData()
     mime2.setText("plain paste")
@@ -747,43 +767,43 @@ def test_adding_a_picture_is_one_undo_step_and_keeps_the_text_light(made, qapp):
     form = lc.popover.form
     form.set_values("", "info")
     form.text.setPlainText("Wall")
-    form._commit_text()
-    n = len(app.history.undo_stack)
     assert form.add_image(_photo(qapp), "Lime wall")
-    assert len(app.history.undo_stack) == n + 1
+    n = len(app.history.undo_stack)
+    lc.popover.accept()
+    assert len(app.history.undo_stack) == n + 1                                    # text and picture together
     a = L.get(app.scene, "e1")
     assert a["text"] == "[img 1]Wall" and len(a["text"]) < 40                      # a marker, not base64
     (im,) = a["images"]
     assert im["alt"] == "Lime wall" and (im["w"], im["h"]) == (480, 320) and im["ref"] in L.media(app.scene)
     assert "base64" not in form.source() and "base64" not in str(P.visit_data(app.scene).get("labels"))   # the visit's data only names the picture
-    assert any(f.charFormat().isImageFormat() for b in [form.text.document().begin()] for f in [b.begin().fragment()])   # and it is seen in the text
     app.history.undo()
-    assert "images" not in L.get(app.scene, "e1") and L.get(app.scene, "e1")["text"] == "Wall"
+    assert "images" not in L.get(app.scene, "e1") and L.get(app.scene, "e1")["text"] == ""
     app.history.redo()
     assert L.get(app.scene, "e1")["images"][0]["ref"] == im["ref"]                   # the picture is still in the document
-    form.set_values("Wall", "info", [im])                                              # the picture taken out of the text by hand
-    form.text.setPlainText("Wall")
-    form._commit_text()
-    assert "images" not in L.get(app.scene, "e1")
+    lc.edit_label("e1")
+    assert any(f.charFormat().isImageFormat() for f in [lc.popover.form.text.document().begin().begin().fragment()])   # and it is seen in the text
+    lc.popover.form.text.setPlainText("Wall")                                         # the picture taken out of the text by hand
+    lc.popover.accept()
+    assert "images" not in L.get(app.scene, "e1") and L.get(app.scene, "e1")["text"] == "Wall"
 
 
 def test_the_window_edits_the_description_and_removes_the_picture(made, qapp):
     panel, app = made
     lc = panel.labels
     click(panel, app)
-    lc.popover.finish()
+    lc.popover.accept()
     lc.edit_label("e1")
     form = lc.popover.form
     assert form.add_image(_photo(qapp))
     form._alt_changed(1, "Detail")
+    lc.popover.accept()
     assert L.get(app.scene, "e1")["images"][0]["alt"] == "Detail"
-    lc.popover.finish()
     lc.edit_label("e1")
     form = lc.popover.form
-    assert len(form._rows) == 1 and any(f.charFormat().isImageFormat() for f in [form.text.document().begin().begin().fragment()])
+    assert len(form._rows) == 1
     form._remove_image(1)
+    lc.popover.accept()
     assert "images" not in L.get(app.scene, "e1") and L.get(app.scene, "e1")["text"] == ""
-    assert form.source() == ""
 
 
 def test_a_video_is_a_link_on_a_line_of_its_own(made):

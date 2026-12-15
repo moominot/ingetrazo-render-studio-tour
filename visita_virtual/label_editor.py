@@ -17,7 +17,7 @@ from html import escape as html_escape
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPoint, QRect, QSettings, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QColor, QFont, QGuiApplication, QImage, QKeySequence, QPainter, QPixmap, QShortcut, QTextBlockFormat,
                            QTextCharFormat, QTextCursor, QTextFormat, QTextImageFormat, QTextListFormat)
-from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QSizePolicy,
+from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QSizePolicy,
                                QTextEdit, QToolButton, QVBoxLayout, QWidget)
 
 from . import icons, rich_text as R, videos
@@ -788,70 +788,64 @@ def _read_geometry():
 
 
 class LabelWindow(QDialog):
-    """The window where a label is edited: the same one when the label is made (it opens by the click) and when it is edited from the
-    list. It is not modal, it moves and it resizes, and its size and place are remembered. What is written is kept as it is written:
-    Ctrl+Enter, «Done», Esc or its close button put it away."""
+    """The window where a label is edited, a modal one like the extension's others (it is made like them: same frame, same buttons):
+    the same window when the label is made (it opens by the click) and when it is edited from the list. It resizes and remembers its
+    size and place. «OK» stores what was written as ONE undo step (text, icon and pictures together); «Cancel», Esc or its close
+    button throw it away."""
 
     def __init__(self, on_change, on_close=None, parent=None) -> None:
-        super().__init__(parent, Qt.Tool | Qt.WindowTitleHint | Qt.WindowCloseButtonHint)
+        super().__init__(parent)
         from . import wheel_guard
+        from .dialogs import _buttons
         from .ui import flat_style
         self.setWindowTitle(tr("Edit label"))
         self.setStyleSheet(flat_style())
         self.setSizeGripEnabled(True)
         self.on_change, self.on_close = on_change, on_close
         self.label_id = None
+        self._pending_values = {}
         self._geometry = _read_geometry()
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(10, 10, 10, 10)
-        lay.setSpacing(8)
         self.form = LabelForm(rows=6)
         self.form.changed.connect(self._changed)
         lay.addWidget(self.form, 1)
-        row = QHBoxLayout()
-        row.addStretch(1)
-        self.done = QToolButton()
-        self.done.setText(tr("Done"))
-        self.done.setToolTip(tr("Close this window (Ctrl+Enter). What you wrote is kept."))
-        self.done.clicked.connect(lambda _c=False: self.finish())
-        row.addWidget(self.done)
-        lay.addLayout(row)
+        box = _buttons(self)
+        self.ok_button = box.button(QDialogButtonBox.Ok)
+        self.ok_button.setToolTip(tr("Store what you wrote (Ctrl+Enter)."))
+        lay.addWidget(box)
         self.setMinimumSize(340, 300)
         self.resize(self._geometry.size() if self._geometry else _DEFAULT_SIZE)
-        QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.finish, context=Qt.WindowShortcut)
+        QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.accept, context=Qt.WindowShortcut)
         wheel_guard.watch(self)
 
     def open_for(self, label_id: str, text: str, icon: str, global_pos: QPoint | None = None, images=()) -> None:
         if self.isVisible():
-            self.form._commit_text()                  # what was written for the previous label is kept
+            self.accept()                             # what was written for the previous label is kept
         self.label_id = label_id
+        self._pending_values = {}
         self.form.set_values(text, icon, images)
-        if not self.isVisible():
-            self._place(global_pos)
-        self.show()
-        self.raise_()
-        self.activateWindow()
+        self._place(global_pos)
+        self.open()                                   # modal, but the program goes on (no nested event loop)
         QTimer.singleShot(0, self.form.text.setFocus)
 
     def _place(self, global_pos: QPoint | None) -> None:
-        """Where it was left; the first time, by the click (and in a corner of the screen if there was no click)."""
-        screen = (QGuiApplication.screenAt(global_pos) if global_pos is not None else None) or QGuiApplication.primaryScreen()
-        area = screen.availableGeometry()
+        """Where it was left; the first time, by the click (with no click, where a dialog opens)."""
         if self._geometry is not None:
             for s in QGuiApplication.screens():
                 if s.availableGeometry().intersects(self._geometry.adjusted(40, 40, -40, -40)):
                     self.setGeometry(self._geometry)
                     return
         if global_pos is None:
-            self.move(area.right() - self.width() - 24, area.top() + 80)
             return
-        x = min(max(area.left(), global_pos.x() + 16), area.right() - self.width())
-        y = min(max(area.top(), global_pos.y() + 16), area.bottom() - self.height())
-        self.move(x, y)
+        screen = QGuiApplication.screenAt(global_pos) or QGuiApplication.primaryScreen()
+        area = screen.availableGeometry()
+        self.move(min(max(area.left(), global_pos.x() + 16), area.right() - self.width()),
+                  min(max(area.top(), global_pos.y() + 16), area.bottom() - self.height()))
 
     def _changed(self, text, icon, images) -> None:
-        if self.label_id is not None:
-            self.on_change(self.label_id, text, icon, images)
+        for key, value in (("text", text), ("icon", icon), ("images", images)):
+            if value is not None:
+                self._pending_values[key] = value
 
     def _remember(self) -> None:
         if self.isVisible():
@@ -871,20 +865,30 @@ class LabelWindow(QDialog):
             g = self._geometry
             QSettings().setValue(_GEOMETRY_KEY, f"{g.x()},{g.y()},{g.width()},{g.height()}")
 
-    def closeEvent(self, event):  # noqa: N802 (Qt)
-        self.finish()
-        event.accept()
+    def accept(self) -> None:
+        lid = self.label_id
+        self.form._commit_text()
+        values, self._pending_values = self._pending_values, {}
+        self.label_id = None
+        super().accept()
+        if lid is not None and values:
+            self.on_change(lid, values.get("text"), values.get("icon"), values.get("images"))
+        self._closed()
 
     def reject(self) -> None:
-        self.finish()
+        self._pending_values = {}
+        self.label_id = None
+        super().reject()
+        self._closed()
+
+    def _closed(self) -> None:
+        if self.on_close is not None:
+            self.on_close()
 
     def finish(self) -> None:
-        was = self.label_id is not None
-        self.form._commit_text()
-        self.hide()
-        self.label_id = None
-        if was and self.on_close is not None:
-            self.on_close()
+        """Close it keeping what was written (when it is open)."""
+        if self.isVisible():
+            self.accept()
 
 
 #: The old name of the window (it used to be a smaller, different one).

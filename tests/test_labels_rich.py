@@ -566,7 +566,15 @@ def test_the_edit_window_is_the_one_that_opens_on_the_click(made):
     click(panel, app)
     first = lc.popover
     win = first
-    assert win.windowFlags() & Qt.Tool and not win.windowFlags() & Qt.FramelessWindowHint      # a title bar: it can be moved
+    flags = win.windowFlags()
+    assert flags & Qt.WindowType_Mask == Qt.Window and win.isWindow()                          # an ordinary top-level window
+    for bad in (Qt.FramelessWindowHint, Qt.WindowStaysOnTopHint, Qt.CustomizeWindowHint):
+        assert not flags & bad, bad
+    for good in (Qt.WindowTitleHint, Qt.WindowMinimizeButtonHint, Qt.WindowMaximizeButtonHint, Qt.WindowCloseButtonHint):
+        assert flags & good, good                                                              # the system's own buttons
+    assert not win.isModal()
+    from PySide6.QtWidgets import QDialogButtonBox, QPushButton, QToolButton
+    assert isinstance(win.ok_button, QPushButton) and win.findChild(QDialogButtonBox) is not None and not win.findChildren(QToolButton, "done")
     assert win.isSizeGripEnabled() and win.minimumSize() != win.maximumSize()                   # and resized
     win.form.set_values("", "info")
     win.form.text.setPlainText("one\ntwo")

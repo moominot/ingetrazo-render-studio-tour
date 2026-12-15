@@ -31,10 +31,7 @@ class LabelsCard(QObject):
         self._timer.setSingleShot(True)
         self._timer.setInterval(150)
         self._timer.timeout.connect(self._tick)
-        self.popover = LabelWindow(self._popover_edit, self._popover_closed, parent=panel)      # the one window where a label is edited
-        self.popover.form.media_source = lambda: L.media(self.scene)
-        self.popover.form.failed.connect(lambda m: panel.say(m, warn=True))
-        self.popover.form.notice.connect(lambda m: panel.say(m))
+        self._window = None                     # the edit window is made when first needed: it hangs from the program's window then
         self.tool = AddLabelTool(self._tool_add, self._tool_state, self.stop_tool, self._tool_miss)
         self.add = panel._tool_button("add_label", tr(
             "Click the model where you want to say something: a material, a door, an explanation. It is placed in the "
@@ -43,6 +40,16 @@ class LabelsCard(QObject):
         self._install_overlay()
 
     # ---- helpers -------------------------------------------------------------------------
+    @property
+    def popover(self) -> LabelWindow:
+        """The one (modal) window where a label is edited."""
+        if self._window is None:
+            self._window = LabelWindow(self._popover_edit, self._popover_closed, parent=self.panel.window() or self.panel)
+            self._window.form.media_source = lambda: L.media(self.scene)
+            self._window.form.failed.connect(lambda m: self.panel.say(m, warn=True))
+            self._window.form.notice.connect(lambda m: self.panel.say(m))
+        return self._window
+
     @property
     def scene(self):
         return self.panel.scene
@@ -132,14 +139,14 @@ class LabelsCard(QObject):
         if not L.set_label(self.panel.history, self.scene, lid, text=text, icon=icon, images=images):
             return False
         self.index.adopt(self.scene, v0)       # the model is the same: its triangles stay
-        if self.popover.isVisible() and self.popover.label_id == lid and images is not None:
+        if self._window is not None and self._window.isVisible() and self._window.label_id == lid and images is not None:
             self.popover.form.adopt_images((L.get(self.scene, lid) or {}).get("images"))
         self.panel._done()
         return True
 
     def flush(self) -> None:
-        if self.popover.isVisible():
-            self.popover.form._commit_text()
+        if self._window is not None and self._window.isVisible():
+            self._window.accept()
 
     def _popover_edit(self, lid, text, icon, images=None) -> None:
         self._store(lid, text, icon, images)
@@ -184,7 +191,7 @@ class LabelsCard(QObject):
         lid = lid or self.current_id()
         v0 = getattr(self.scene, "version", 0)
         if lid and L.remove_label(self.panel.history, self.scene, lid):
-            self.popover.finish() if self.popover.label_id == lid else None
+            self._window.reject() if self._window is not None and self._window.isVisible() and self._window.label_id == lid else None
             self.index.adopt(self.scene, v0)
             self.panel._done()
             self.panel.say(tr("Label removed."))
@@ -212,8 +219,8 @@ class LabelsCard(QObject):
 
     def _tool_state(self, active: bool) -> None:
         self.add.setChecked(active)
-        if not active and self.popover.isVisible():
-            self.popover.finish()
+        if not active and self._window is not None and self._window.isVisible():
+            self._window.finish()
         if not active:
             L.prune_media(self.panel.history, self.scene)          # a safe moment: the removal is its own undo step, nothing is lost
 

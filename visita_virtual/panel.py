@@ -149,9 +149,9 @@ class VisitPanel(QWidget):
         lay.setSpacing(6)
         self.labels = LabelsCard(self)          # the labels: the tool, the marks, the eye (labels_panel.py)
         self._build_zones(lay)
-        lay.addStretch(0)                       # (takes the free room only while Zones is folded)
         self._page_lay = lay
-        self._build_export(lay)                 # Export never grows: it stays at the bottom, and Zones has the room in between
+        self._build_export(lay)                 # Export keeps its own height, right under Zones, which has the room
+        lay.addStretch(0)                       # (takes the free room only while Zones is folded)
         self._balance_room()
         root.addWidget(scroll, 1)
         self._build_foot(root)
@@ -269,13 +269,13 @@ class VisitPanel(QWidget):
         card.set_open = set_open                # (a click on the title calls it)
 
     def _balance_room(self) -> None:
-        """The room left in the panel goes to Zones; folded, it goes under it so that Export stays at the bottom."""
+        """The room left in the panel goes to Zones; folded, it goes under Export (which follows Zones, it is not pinned to the bottom)."""
         lay = getattr(self, "_page_lay", None)
         if lay is None:
             return
         opened = self.zones_card.is_open()
         lay.setStretch(0, 1 if opened else 0)
-        lay.setStretch(1, 0 if opened else 1)
+        lay.setStretch(2, 0 if opened else 1)
 
     def _build_export(self, lay) -> None:
         card = self.export_card = Card(tr("Export"), "export", icon="export", kind="column")

@@ -553,7 +553,7 @@ def test_the_foot_has_only_preview_and_generate_and_preview_follows_the_selectio
     assert not any(c[0] == "html" for c in calls.log)                     # the preview never makes the visit
 
 
-def test_zones_take_the_room_and_export_stays_at_the_bottom(made):
+def test_zones_take_the_room_and_export_follows_them(made):
     from PySide6.QtWidgets import QApplication
     panel, app, _ = made
     two_zones(panel, app)
@@ -572,7 +572,7 @@ def test_zones_take_the_room_and_export_stays_at_the_bottom(made):
     for _ in range(5):
         QApplication.processEvents()
     assert zones.height() < 60                                             # folded: only its header
-    assert page.height() - (export.y() + export.height()) <= 8             # Export is still at the bottom
+    assert export.y() <= zones.y() + zones.height() + 10                   # Export follows Zones (it is not pinned to the bottom)
     zones.set_open(True)
     for _ in range(5):
         QApplication.processEvents()

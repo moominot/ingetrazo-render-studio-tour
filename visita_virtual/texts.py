@@ -190,6 +190,9 @@ _TABLE = {
     'Cancel the visit? It has been working for {time}. What was already rendered is kept for next time.': ("Cancel·lar la visita? Fa {time} que treballa. El que ja s'ha renderitzat es guarda per a la propera vegada.", '¿Cancelar la visita? Lleva {time} trabajando. Lo que ya se ha renderizado se guarda para la próxima vez.'),
     'It goes on if you hide this window. Do not edit the model meanwhile: it is being exported.': ("Continua si amagues aquesta finestra. No toquis el model mentrestant: s'està exportant.", 'Continúa si ocultas esta ventana. No toques el modelo mientras tanto: se está exportando.'),
     'The map {name} could not be drawn: {error}': ("No s'ha pogut dibuixar el mapa {name}: {error}", 'No se ha podido dibujar el mapa {name}: {error}'),
+    "On the map {name} these points are outside its view and are left off it: {names}. Widen the map's view to show them.": (
+        "Al mapa {name} aquests punts són fora de la seva vista i no hi surten: {names}. Amplia la vista del mapa per mostrar-los.",
+        'En el mapa {name} estos puntos quedan fuera de su vista y no aparecen: {names}. Amplía la vista del mapa para mostrarlos.'),
     # labels
     'Labels': ('Etiquetes', 'Etiquetas'),
     'Add label': ('Afegeix etiqueta', 'Añade etiqueta'),

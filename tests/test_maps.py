@@ -144,6 +144,20 @@ def test_a_point_outside_the_frame_of_a_map_is_left_off_that_map_not_an_error():
     assert "pos" not in only["points"][1] and "map" not in only["points"][1]
 
 
+def test_the_flow_warns_of_the_points_a_map_does_not_reach(app, tmp_path):
+    a, b = two_floors(app)
+    P.make_map(app.history, app.scene, app.viewport.camera, floor=a)
+    deps, calls = make_deps()
+    inner = deps._fakes["render_map"]
+    deps._fakes["render_map"] = lambda app_, scene, pts, out, width=1600: {**inner(app_, scene, pts, out, width), pts[0].id: (-0.15, 0.03)}
+    result = flow.generate(app, P.to_visit(app.scene), flow.Options(out_dir=tmp_path), deps=deps)
+    first = P.to_visit(app.scene).points[0].name
+    hits = [w for w in result.warnings if "outside its view" in w[0]]
+    assert len(hits) == 1 and first in hits[0][1]["names"]
+    m = next(c for c in calls.log if c[0] == "html")[1]
+    assert "map_pos_range" not in codes(__import__("visita_virtual.export.manifest", fromlist=["x"]).validate_manifest(m))
+
+
 # ---- the manifest and the page ------------------------------------------------------------
 def _maps_manifest():
     m = manifest()

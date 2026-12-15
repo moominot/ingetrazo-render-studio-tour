@@ -242,6 +242,11 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
             pos = None
         if pos:
             map_pos[m.id] = {pid: xy for pid, xy in pos.items() if xy is not None}
+            outside = [p.name for p in visit.points
+                       if p.id in map_pos[m.id] and not all(0.0 <= c <= 1.0 for c in map_pos[m.id][p.id])]
+            if outside:
+                result.warnings.append(("On the map {name} these points are outside its view and are left off it: {names}. "
+                                        "Widen the map's view to show them.", {"name": m.name, "names": ", ".join(outside)}))
             assets["__map:" + m.id] = map_path
             made.append(m)
         check()

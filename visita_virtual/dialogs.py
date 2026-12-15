@@ -195,42 +195,6 @@ class ZoneDialog(QDialog):
         return dict(name=self.name_edit.text().strip() or None, color=self.color)
 
 
-class LabelDialog(QDialog):
-    """The edit window of a label: text (a little HTML works), icon, pictures. Nothing is stored until OK, and OK is ONE undo step
-    (``values()`` is what :func:`labels.set_label` takes: a field left ``None`` is not touched)."""
-
-    def __init__(self, panel, label: dict) -> None:
-        super().__init__(panel.window() or panel)
-        from . import labels as L
-        from .label_editor import LabelForm
-        self.panel = panel
-        self.setWindowTitle(tr("Edit label"))
-        self.setStyleSheet(flat_style())
-        self.setMinimumWidth(300)
-        self._text = self._icon = self._images = None
-        lay = QVBoxLayout(self)
-        self.form = LabelForm(rows=5)
-        self.form.media_source = lambda: L.media(panel.scene)
-        self.form.failed.connect(lambda m: panel.say(m, warn=True))
-        self.form.set_values(label["text"], label["icon"], label.get("images") or ())
-        self.form.changed.connect(self._changed)
-        lay.addWidget(self.form)
-        lay.addWidget(_buttons(self))
-        wheel_guard.watch(self)
-
-    def _changed(self, text, icon, images) -> None:
-        if text is not None:
-            self._text = text
-        if icon is not None:
-            self._icon = icon
-        if images is not None:
-            self._images = images
-
-    def values(self) -> dict:
-        self.form._commit_text()
-        return dict(text=self._text, icon=self._icon, images=self._images)
-
-
 class VisitDialog(QDialog):
     """The subtitle and the text of the whole visit."""
 

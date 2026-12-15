@@ -5,7 +5,7 @@ What the person writes (``source``) is kept as is in the document. For the page 
 
 * :func:`clean_html`: the source as HTML that is safe to put in a page, with a STRICT white list. Only ``b strong i em u br p ul ol
   li h3 h4`` and ``a`` (``href`` only ``http:``, ``https:`` or ``mailto:``) pass, and without a single attribute but that ``href``.
-  Everything else is escaped (shown as the text it is): scripts, styles, frames, events, ``javascript:`` links, comments. A source
+  A link may carry ``data-video`` (see :mod:`videos`) when it is a video address that passes. Everything else is escaped (shown as the text it is): scripts, styles, frames, events, ``javascript:`` links, comments. A source
   with none of the allowed tags is plain text: it is escaped and its line breaks become ``<br>``.
 * :func:`to_plain`: the same text without markup, with line breaks (the ``text`` field of the manifest, and what a list shows).
 """
@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import html
 import re
+
+from . import videos
 
 #: The tags that pass, as the cleaned HTML spells them.
 ALLOWED = ("b", "strong", "i", "em", "u", "br", "p", "ul", "ol", "li", "h3", "h4", "a", "img")
@@ -119,6 +121,28 @@ def expand_images(source: str, images, by_ref: bool = False) -> str:
     return _MARKER.sub(one, source)
 
 
+_VIDEO_MARKER = re.compile(r"\[video[ \t]+([^\]\s]+)\]")
+
+
+def expand_videos(source: str) -> str:
+    """The text with each ``[video ADDRESS]`` marker replaced by a link that carries ``data-video`` (the page frames it, or shows the
+    link when it cannot). An address that is not accepted (see :mod:`videos`), and any marker after the
+    :data:`videos.MAX_PER_LABEL`-th, stays as the text it is."""
+    count = [0]
+
+    def one(m):
+        info = videos.parse(html.unescape(m.group(1)))
+        if info is None or count[0] >= videos.MAX_PER_LABEL:
+            return m.group(0)
+        count[0] += 1
+        return f'<a href="{html.escape(info["url"], quote=True)}" data-video="{info["kind"]}">▶ {videos.label_of(info)}</a>'
+    return _VIDEO_MARKER.sub(one, source)
+
+
+def _expand(source: str, images=None, by_ref: bool = False) -> str:
+    return expand_videos(expand_images(source, images, by_ref))
+
+
 _TOKEN = re.compile(r"""
     (?P<comment><!--.*?(?:-->|\Z))
   | <\s*(?P<close>/)?\s*(?P<name>[A-Za-z][A-Za-z0-9]*)(?P<attrs>(?:[^>"']|"[^"]*"|'[^']*')*)>
@@ -190,7 +214,11 @@ def _clean_tokens(text: str) -> str:
                 if href is None or "a" in stack:       # a link that is not safe is just its text; no links in links
                     stack.append(None)
                 else:
-                    out.append(f'<a href="{html.escape(href, quote=True)}">')
+                    info = videos.parse(href) if attrs.get("data-video") else None
+                    if info is not None and info["kind"] == attrs.get("data-video"):
+                        out.append(f'<a href="{html.escape(info["url"], quote=True)}" data-video="{info["kind"]}">')
+                    else:
+                        out.append(f'<a href="{html.escape(href, quote=True)}">')
                     stack.append("a")
             elif len(stack) >= MAX_DEPTH:
                 stack.append(None)
@@ -219,7 +247,7 @@ def _clean_tokens(text: str) -> str:
 
 def clean_html(source, images=None) -> str:
     """The label's text as safe HTML (see the module's docstring). Empty text gives ''. ``images``: see :func:`expand_images`."""
-    return _clean_text(expand_images(_norm(source), images))
+    return _clean_text(_expand(_norm(source), images))
 
 
 def _clean_text(text: str) -> str:
@@ -266,7 +294,7 @@ def _plain_from_clean(cleaned: str) -> str:
 def to_plain(source, images=None) -> str:
     """The label's text without markup: line breaks kept, list items as «• …», tags and entities gone; an image is its description
     between brackets."""
-    text = expand_images(_norm(source), images)
+    text = _expand(_norm(source), images)
     if not text.strip():
         return ""
     if looks_like_html(text):
@@ -283,7 +311,7 @@ def first_line(source, limit: int = 60) -> str:
 
 def needs_html(source, images=None, by_ref: bool = False) -> bool:
     """Whether the page needs the ``html`` field for this text (markup or more than one line); else ``text`` alone does."""
-    text = expand_images(_norm(source), images, by_ref).strip()
+    text = _expand(_norm(source), images, by_ref).strip()
     return looks_like_html(text) or "\n" in text
 
 
@@ -293,7 +321,7 @@ def export_fields(source, images=None, by_ref: bool = False) -> dict:
     (what the editor's preview shows)."""
     out = {"text": to_plain(source, images)}
     if needs_html(source, images, by_ref):
-        cleaned = _clean_text(expand_images(_norm(source), images, by_ref))
+        cleaned = _clean_text(_expand(_norm(source), images, by_ref))
         if cleaned:
             out["html"] = cleaned
     return out
@@ -305,3 +333,133 @@ _DATA_IMG = re.compile(r'<img data-img="([A-Za-z0-9][A-Za-z0-9_-]{0,63})"')
 def image_refs(html_text) -> list:
     """The picture names (``data-img``) a cleaned ``html`` uses, in order, without repeats."""
     return list(dict.fromkeys(_DATA_IMG.findall(str(html_text or ""))))
+
+
+# ---- HTML pasted from elsewhere (a web page, a word processor) -------------------------------------------
+_DROP_CONTENT = {"head", "style", "script", "title", "iframe", "object", "embed", "svg", "template", "noscript", "textarea", "select",
+                 "math", "canvas", "audio", "video", "applet"}
+_LINE_BLOCKS = {"div", "section", "article", "header", "footer", "blockquote", "pre", "tr", "table", "figure", "figcaption", "dd", "dt", "aside",
+                "main", "nav", "form", "fieldset", "address"}
+_HEAD_MAP = {"h1": "h3", "h2": "h3", "h3": "h3", "h4": "h4", "h5": "h4", "h6": "h4"}
+_STYLE = re.compile(r"([a-z-]+)\s*:\s*([^;]+)", re.I)
+
+
+def _span_marks(style: str) -> list:
+    """The ``b``/``i``/``u`` a ``style`` attribute asks for (word processors say bold that way)."""
+    marks = []
+    for prop, value in _STYLE.findall(style or ""):
+        prop, value = prop.lower(), value.strip().lower()
+        if prop == "font-weight" and (value in ("bold", "bolder") or (value.isdigit() and int(value) >= 600)):
+            marks.append("b")
+        elif prop == "font-style" and value in ("italic", "oblique"):
+            marks.append("i")
+        elif prop in ("text-decoration", "text-decoration-line") and "underline" in value:
+            marks.append("u")
+    return marks
+
+
+def sanitize_pasted(source) -> str:
+    """HTML that comes from elsewhere (the clipboard of a web page or a word processor), brought to what a label admits.
+
+    Bold, italic, underline, headings (two levels), lists, paragraphs, line breaks and safe links are kept (``<strong>`` is ``<b>``;
+    ``<h1>``–``<h3>`` are ``<h3>``, the rest ``<h4>``; a bold ``<span style>`` is ``<b>``; a block such as ``<div>`` is a line break);
+    everything else loses its tag and keeps its text; styles, scripts, frames, comments and pictures are dropped with what they hold.
+    The result goes through the strict cleaner, so it is always safe. Without any markup the text is returned as it is."""
+    text = str(source or "").replace("\x00", "")
+    if "<" not in text:
+        return _norm(text)
+    out: list = []
+    marks: list = []                    # per open tag we looked at: the closers to write when it ends (a list), in order
+    skip = [None, 0]                    # the tag whose content is being dropped, and how deep inside it we are
+    pre = 0
+
+    def brk():
+        if out and out[-1] not in ("<br>", "<p>", "</p>", "<ul>", "<ol>", "</ul>", "</ol>", "<li>", "</li>", "<h3>", "<h4>"):
+            out.append("<br>")
+
+    for tok in _tokens(text):
+        kind = tok[0]
+        if kind == "other":
+            continue
+        if skip[0] is not None:
+            if kind == "start" and tok[1] == skip[0] and not tok[4]:
+                skip[1] += 1
+            elif kind == "end" and tok[1] == skip[0]:
+                skip[1] -= 1
+                if skip[1] == 0:
+                    skip[0] = None
+            continue
+        if kind == "text":
+            raw = html.unescape(tok[1])
+            if not pre:
+                raw = re.sub(r"\s+", " ", raw)
+                if not out or out[-1] in ("<br>", "<p>", "</p>", "<ul>", "<ol>", "</ul>", "</ol>", "<li>", "</li>", "<h3>", "<h4>"):
+                    raw = raw.lstrip()
+            if raw:
+                out.append(html.escape(raw, quote=False).replace("\n", "<br>"))
+            continue
+        if kind == "start":
+            _k, tag, attrs, _raw, selfclosing = tok
+            if tag in _DROP_CONTENT:
+                if not selfclosing:
+                    skip[:] = [tag, 1]
+                continue
+            closers: list = []
+            if tag in ("b", "strong"):
+                if "font-weight" not in (attrs.get("style") or "").lower() or "b" in _span_marks(attrs.get("style")):
+                    out.append("<b>")
+                    closers = ["</b>"]
+            elif tag in ("i", "em"):
+                out.append("<i>")
+                closers = ["</i>"]
+            elif tag == "u":
+                out.append("<u>")
+                closers = ["</u>"]
+            elif tag in ("span", "font", "mark", "small", "big", "label", "code", "tt", "var", "kbd", "samp"):
+                for m in _span_marks(attrs.get("style")):
+                    out.append(f"<{m}>")
+                    closers.insert(0, f"</{m}>")
+            elif tag in _HEAD_MAP:
+                brk()
+                out.append(f"<{_HEAD_MAP[tag]}>")
+                closers = [f"</{_HEAD_MAP[tag]}>"]
+            elif tag in ("ul", "ol", "li", "p"):
+                if tag == "p":
+                    brk()
+                out.append(f"<{tag}>")
+                closers = [f"</{tag}>"]
+            elif tag == "br":
+                out.append("<br>")
+            elif tag == "a":
+                href = safe_href(attrs.get("href"))
+                if href is not None:
+                    out.append(f'<a href="{html.escape(href, quote=True)}">')
+                    closers = ["</a>"]
+            elif tag in _LINE_BLOCKS:
+                brk()
+                closers = ["<br>"]
+                pre += 1 if tag == "pre" else 0
+            if not selfclosing and tag not in ("br", "img", "hr", "input", "meta", "link"):
+                marks.append((tag, closers))
+        else:
+            tag = tok[1]
+            for k in range(len(marks) - 1, -1, -1):
+                if marks[k][0] == tag:
+                    for _t, closers in marks[k:][::-1]:
+                        for c in closers:
+                            if c == "<br>":
+                                brk()
+                            else:
+                                out.append(c)
+                    if tag == "pre":
+                        pre = max(0, pre - 1)
+                    del marks[k:]
+                    break
+    for _t, closers in reversed(marks):
+        out.extend(c for c in closers if c != "<br>")
+    while out and out[-1] == "<br>":                       # the break a closing block leaves at the very end is only layout
+        out.pop()
+    joined = "".join(out)
+    if not looks_like_html(joined):                       # no markup survived: it is plain text (a stray «<» included)
+        return _norm(html.unescape(joined.replace("<br>", "\n"))).strip()
+    return _clean_text(_norm(joined))

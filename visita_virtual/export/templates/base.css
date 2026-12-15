@@ -35,6 +35,13 @@ body.nogl #pano,body.nogl #marks{display:none}
 .tb a{color:var(--accent);text-decoration:underline}
 .tb img{display:block;max-width:100%;height:auto;margin:.4em 0;border-radius:calc(var(--radius) - 3px)}
 .tag.open .tb img{cursor:zoom-in}
+.vid{margin:.4em 0}
+.vframe{position:relative;width:216px;max-width:100%;aspect-ratio:16/9;background:#000;border-radius:calc(var(--radius) - 3px);overflow:hidden}
+.vframe iframe,.vframe video{position:absolute;inset:0;width:100%;height:100%;border:0}
+.vplay{position:absolute;inset:0;width:100%;height:100%;border:0;background:#0009;color:#fff;font-size:30px;cursor:pointer}
+.vplay:hover{background:#000b}.vplay:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.vlink{display:inline-block;margin-top:.3em;font-size:12px}
+.vid.failed .vframe{display:none}
 #imgov{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));background:rgba(8,8,10,.86);opacity:0;transition:opacity .25s;cursor:zoom-out}
 #imgov.on{opacity:1}
 #imgov img{max-width:100%;max-height:100%;border-radius:var(--radius);box-shadow:0 14px 44px #000a;transform:scale(.92);transition:transform .28s cubic-bezier(.2,.8,.2,1)}

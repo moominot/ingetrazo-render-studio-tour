@@ -163,3 +163,71 @@ def test_malicious_data_img_runs_nothing_in_a_browser(tmp_path, assets, monkeypa
     body = dom.split('<div id="marks"')[1].split('<div id="fade"')[0]
     assert "onerror" not in body and "evil.example" not in body
     assert body.count("<img") == 2 and body.count(_PNG) == 2         # the two that name "ok" (the dictionary's own picture)
+
+
+# ---- linked videos ------------------------------------------------------------------------------
+
+_YT = '<a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ" data-video="youtube">▶ YouTube</a>'
+_MP4 = '<a href="https://cdn.example.org/clip.mp4" data-video="file">▶ clip.mp4</a>'
+_VIDEOS = "<p>Intro</p>" + _YT + _MP4
+
+
+def test_viewer_frames_only_what_it_builds_itself():
+    body = JS.split("function parseVideo")[1].split("function dimOf")[0]
+    assert 'sandbox", "allow-scripts allow-same-origin allow-presentation"' in body and 'referrerpolicy", "strict-origin-when-cross-origin"' in body
+    assert "youtube-nocookie.com/embed/" in body and "player.vimeo.com/video/" in body
+    assert 'u.protocol !== "https:"' in body and "src = info.url" in body
+    assert "setAttribute(\"src\"" not in body.split("function videoNode")[1].split("play.addEventListener")[0]       # nothing is loaded before the person presses play
+    assert "allow-top-navigation" not in body and "allow-forms" not in body and "allow-popups" not in body          # the minimum
+    assert "tb.innerHTML" not in JS
+
+
+def _dump(tmp_path, url):
+    r = subprocess.run([_browser(), "--headless=new", "--disable-gpu", "--no-sandbox", f"--user-data-dir={tmp_path / 'prof'}",
+                        "--virtual-time-budget=4000", "--dump-dom", url], capture_output=True, timeout=90)
+    dom = r.stdout.decode("utf-8", "replace")
+    return dom.split('<div id="marks"')[1].split('<div id="fade"')[0]
+
+
+def _video_manifest(html):
+    m = copy.deepcopy(manifest())
+    m["title"] = "SAFE"
+    m["points"][0]["tags"] = [{"yaw": 0, "pitch": 0, "text": "t", "html": html}]
+    return m
+
+
+@pytest.mark.skipif(_browser() is None, reason="no Chrome/Edge found")
+def test_from_a_file_a_service_video_is_a_link_and_a_file_video_can_play(tmp_path, assets):
+    out = build_html(_video_manifest(_VIDEOS), assets, tmp_path / "v.html")
+    body = _dump(tmp_path, out.as_uri())
+    assert "<iframe" not in body                                                          # nothing is framed, nothing is asked of the network
+    assert body.count('class="vid"') == 2
+    assert 'href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"' in body and 'target="_blank" rel="noopener noreferrer"' in body
+    youtube = body.split('class="vid"')[1]
+    assert "vplay" not in youtube.split("</div></div>")[0].split('class="vid"')[0] and "vframe" not in youtube.split("<a ")[0]     # only the link, no empty box
+    assert body.count("vplay") == 1 and "<video" not in body                               # the .mp4 has its play button; the video loads only on press
+    assert 'data-video' not in body
+
+
+@pytest.mark.skipif(_browser() is None, reason="no Chrome/Edge found")
+def test_served_over_http_the_video_waits_for_a_press_and_a_lying_link_is_plain(tmp_path, assets, monkeypatch):
+    import functools
+    import http.server
+    import threading
+    from visita_virtual.export import build as _build
+    monkeypatch.setattr(_build, "validate_manifest", lambda *a, **k: [])               # the viewer is the last guard: test it with what the validator refuses
+    lying = ('<a href="https://evil.example/v" data-video="youtube">evil</a><a href="https://vimeo.com/76979871" data-video="youtube">kind</a>'
+             '<a href="javascript:x" data-video="file">js</a><a href="http://cdn.example.org/a.mp4" data-video="file">plain http</a>')
+    build_html(_video_manifest(_VIDEOS + lying), assets, tmp_path / "v.html")
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(tmp_path))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        body = _dump(tmp_path, f"http://127.0.0.1:{server.server_address[1]}/v.html")
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert body.count('class="vid"') == 2 and body.count("vplay") == 2 and "<iframe" not in body and "<video" not in body
+    assert body.count('class="vframe"') == 2
+    assert "evil.example" in body and "<a " in body                                       # the lying ones are links to nowhere dangerous (or just their text)
+    assert 'class="vid"' not in body.split("evil")[1].split("plain http")[0]

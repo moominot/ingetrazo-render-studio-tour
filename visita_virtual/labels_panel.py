@@ -8,7 +8,7 @@ from PySide6.QtCore import QObject, QTimer
 from PySide6.QtGui import QColor, QVector3D
 
 from . import icons, labels as L, points as P, rich_text as R
-from .label_editor import ICON_NAMES, LabelForm, LabelPopover  # noqa: F401 (ICON_NAMES: kept importable from here)
+from .label_editor import ICON_NAMES, LabelForm, LabelWindow  # noqa: F401 (ICON_NAMES: kept importable from here)
 from .label_tool import AddLabelTool
 from .texts import tr
 
@@ -31,9 +31,10 @@ class LabelsCard(QObject):
         self._timer.setSingleShot(True)
         self._timer.setInterval(150)
         self._timer.timeout.connect(self._tick)
-        self.popover = LabelPopover(self._popover_edit, self._popover_closed, parent=panel)
+        self.popover = LabelWindow(self._popover_edit, self._popover_closed, parent=panel)      # the one window where a label is edited
         self.popover.form.media_source = lambda: L.media(self.scene)
         self.popover.form.failed.connect(lambda m: panel.say(m, warn=True))
+        self.popover.form.notice.connect(lambda m: panel.say(m))
         self.tool = AddLabelTool(self._tool_add, self._tool_state, self.stop_tool, self._tool_miss)
         self.add = panel._tool_button("add_label", tr(
             "Click the model where you want to say something: a material, a door, an explanation. It is placed in the "
@@ -151,15 +152,12 @@ class LabelsCard(QObject):
             pass
 
     def edit_label(self, lid=None) -> None:
-        """The edit window of a label (text, icon, pictures); OK is ONE undo step."""
-        from .dialogs import LabelDialog
+        """The edit window of a label: the same one that opens when the label is made. Every change is ONE undo step."""
         lid = lid or self.current_id()
         a = L.get(self.scene, lid) if lid else None
         if a is None:
             return
-        dlg = LabelDialog(self.panel, a)
-        if self.panel._exec(dlg):
-            self._store(lid, **dlg.values())
+        self.popover.open_for(lid, a["text"], a["icon"], None, a.get("images") or ())
 
     def toggle_visible(self, lid: str) -> bool:
         """The eye of a label: shown or hidden (ONE undo step). A hidden label has no mark in the 3D view and is not in the page."""
@@ -234,7 +232,7 @@ class LabelsCard(QObject):
         self._open_popover(viewport, lid, text, icon, screen)
 
     def _open_popover(self, viewport, lid, text, icon, screen) -> None:
-        """The little editor by the click, so that the text and the icon can be written at once."""
+        """The edit window by the click (where it was left, once it has been moved), so that the text and the icon can be written at once."""
         at = None
         try:
             from PySide6.QtCore import QPoint

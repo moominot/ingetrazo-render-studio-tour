@@ -6,7 +6,10 @@ import base64
 import binascii
 import math
 import re
+from html import unescape
 from pathlib import Path
+
+from .. import videos
 
 LANGS = ("ca", "es", "en")
 TAG_ICONS = ("info", "material", "door", "window", "light", "plant", "stairs", "star")
@@ -16,6 +19,9 @@ IMAGE_URI = re.compile(r"data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2}
 MAX_IMAGE_BYTES = 300_000
 MAX_IMAGES = 200
 _IMG_USE = re.compile(r"<img\b[^>]*?\bdata-img\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", re.I)
+#: A link of a label's ``html`` that says it is a video (``data-video``): its address and its kind are checked (see ``videos``).
+_VIDEO_USE = re.compile(r"<a\b[^>]*?\bdata-video\s*=[^>]*>", re.I)
+_ATTR = re.compile(r"""\b(href|data-video)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", re.I)
 _MAGIC = {"jpeg": b"\xff\xd8\xff", "png": b"\x89PNG\r\n\x1a\n", "webp": b"RIFF"}
 
 
@@ -210,6 +216,16 @@ def validate_manifest(manifest, assets=None) -> list[dict]:
                     ref = next(g for g in m.groups() if g is not None)
                     if ref not in image_ids:
                         bad("image_unknown", f"Point {pid!r}: {f} uses the picture {ref!r}, which is not (valid) in 'images'.", point=pid, field=f)
+            if isinstance(t.get("html"), str):
+                found = _VIDEO_USE.findall(t["html"])
+                for tagtext in found:
+                    attrs = {m.group(1).lower(): unescape(next(g for g in m.groups()[1:] if g is not None)) for m in _ATTR.finditer(tagtext)}
+                    info = videos.parse(attrs.get("href"))
+                    if info is None or info["kind"] != attrs.get("data-video"):
+                        bad("video_invalid", f"Point {pid!r}: {f} has a video link that is not allowed: only https addresses of YouTube, "
+                            "Vimeo or a direct .mp4/.webm/.ogv file, with a matching 'data-video'.", point=pid, field=f)
+                if len(found) > videos.MAX_PER_LABEL:
+                    bad("video_too_many", f"Point {pid!r}: {f} has {len(found)} videos; the limit is {videos.MAX_PER_LABEL}.", point=pid, field=f)
             if t.get("icon") is not None and t["icon"] not in TAG_ICONS:
                 bad("tag_icon", f"Point {pid!r}: {f} icon {t['icon']!r} unknown; use one of {', '.join(TAG_ICONS)}.", point=pid, field=f)
 

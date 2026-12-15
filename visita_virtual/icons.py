@@ -369,6 +369,86 @@ def _t_star(p, ink):                          # a star
     _poly(p, pts, 70)
 
 
+# ---- the buttons of the text editor of a label (the ones every word processor has) ------------------------------
+
+
+def _glyph(p, ink, text, size=38, bold=False, italic=False, serif=False, box=(0, 0, 48, 44)):
+    """A letter drawn as a button's icon."""
+    from PySide6.QtGui import QFont
+    f = QFont("Times New Roman" if serif else p.font().family())
+    f.setPixelSize(size)
+    f.setBold(bold)
+    f.setItalic(italic)
+    p.save()
+    p.setFont(f)
+    p.setPen(QPen(ink))
+    p.drawText(QRectF(*box), int(Qt.AlignCenter), text)
+    p.restore()
+
+
+def _f_bold(p, ink):                          # B
+    _glyph(p, ink, "B", bold=True)
+
+
+def _f_italic(p, ink):                        # I
+    _glyph(p, ink, "I", italic=True, serif=True)
+
+
+def _f_underline(p, ink):                     # U with its line
+    _glyph(p, ink, "U", box=(0, -3, 48, 42))
+    p.save()
+    p.setPen(_pen(_accent(), 3.4))
+    p.drawLine(QPointF(10, 41), QPointF(38, 41))
+    p.restore()
+
+
+def _f_list(p, ink):                          # bullets and lines
+    for y in (13, 24, 35):
+        _dot(p, 9, y, 3.2)
+        _line(p, (18, y), (42, y))
+
+
+def _f_olist(p, ink):                         # numbers and lines
+    for n, y in enumerate((13, 24, 35), 1):
+        _glyph(p, ink, str(n), size=13, bold=True, box=(2, y - 7, 14, 14))
+        _line(p, (20, y), (42, y))
+
+
+def _f_link(p, ink):                          # two links of a chain
+    p.save()
+    p.translate(24, 24)
+    p.rotate(-45)
+    p.drawRoundedRect(QRectF(-20, -7.5, 22, 15), 7.5, 7.5)
+    p.setPen(_pen(_accent()))
+    p.drawRoundedRect(QRectF(-2, -7.5, 22, 15), 7.5, 7.5)
+    p.restore()
+
+
+def _f_image(p, ink):                         # a frame, a hill and a sun
+    p.drawRoundedRect(QRectF(6, 9, 36, 30), 4, 4)
+    _line(p, (8, 35), (19, 22), (27, 30), (33, 25), (41, 34))
+    _dot(p, 33, 17, 3.4)
+
+
+def _f_heading(p, ink):                       # H
+    _glyph(p, ink, "H", bold=True, box=(0, 0, 40, 44))
+    _glyph(p, _accent(), "3", size=15, bold=True, box=(30, 22, 16, 20))
+
+
+def _f_clear(p, ink):                         # a letter with a cross: take the format off
+    _glyph(p, ink, "T", serif=True, size=34, box=(0, 0, 38, 44))
+    p.save()
+    p.setPen(_pen(_accent(), 3.4))
+    p.drawLine(QPointF(30, 28), QPointF(43, 41))
+    p.drawLine(QPointF(43, 28), QPointF(30, 41))
+    p.restore()
+
+
+def _f_video(p, ink):                         # a frame with a play mark
+    p.drawRoundedRect(QRectF(5, 9, 38, 30), 5, 5)
+    _fill(p, QPolygonF([QPointF(20, 17), QPointF(20, 31), QPointF(32, 24)]), 220)
+
+
 _DRAW = {
     "up": _up, "down": _down, "link_auto": _link_auto, "link_always": _link_always, "link_never": _link_never,
     "visit": _visit, "points": _points, "map": _map, "export": _export,
@@ -378,6 +458,8 @@ _DRAW = {
     "make_map": _make_map, "floor": _floor, "add_zone": _add_zone, "edit": _edit,
     "label": _label, "add_label": _add_label, "preview": _preview,
     "tag_info": _t_info, "tag_material": _t_material, "tag_door": _t_door, "tag_window": _t_window,
+    "fmt_bold": _f_bold, "fmt_italic": _f_italic, "fmt_underline": _f_underline, "fmt_list": _f_list, "fmt_olist": _f_olist,
+    "fmt_link": _f_link, "fmt_image": _f_image, "fmt_heading": _f_heading, "fmt_clear": _f_clear, "fmt_video": _f_video,
     "tag_light": _t_light, "tag_plant": _t_plant, "tag_stairs": _t_stairs, "tag_star": _t_star,
 }
 

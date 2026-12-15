@@ -1,6 +1,7 @@
 """Labels with several lines and a little HTML: the white list, the manifest fields, the editor (form and popover), the undo steps,
 and that putting a label on a big model does not make anyone wait."""
 import json
+import re
 import time
 
 import pytest
@@ -12,7 +13,6 @@ from fakes import FakeApp, label_rows, make_deps
 
 H.qapp()
 from visita_virtual import flow, labels as L, links, points as P, rich_text as R  # noqa: E402
-from visita_virtual.dialogs import LabelDialog  # noqa: E402
 from visita_virtual.export import validate_manifest  # noqa: E402
 from visita_virtual.panel import VisitPanel  # noqa: E402
 
@@ -145,72 +145,10 @@ def click(panel, app, world=(1.0, 2.0, 0.0), face=None):
     panel.labels.tool.on_click(ToolContext(app.viewport, V(*world), QPointF(10, 10), Qt.NoModifier, None))
 
 
-def test_a_click_opens_the_popover_and_writing_there_is_one_undo_step_each(made):
-    panel, app = made
-    lc = panel.labels
-    click(panel, app)
-    assert lc.popover.isVisible() and lc.popover.label_id == "e1"
-    n = len(app.history.undo_stack)
-    form = lc.popover.form
-    form.text.setPlainText("<b>Lime</b> plaster\nthree coats")
-    lc.popover.finish()
-    assert not lc.popover.isVisible()
-    a = L.get(app.scene, "e1")
-    assert a["text"] == "<b>Lime</b> plaster\nthree coats" and len(app.history.undo_stack) == n + 1
-    lc.count()
-    assert [t for k, _i, t in label_rows(panel) if k == "label"] == ["Lime plaster"]                  # the tree follows
-    click(panel, app)
-    lc.popover.form.icon_box.setCurrentIndex(lc.popover.form.icon_box.findData("door"))
-    lc.popover.form.icon_box.activated.emit(lc.popover.form.icon_box.currentIndex())
-    assert L.get(app.scene, "e2")["icon"] == "door"
-    app.history.undo()
-    assert L.get(app.scene, "e2")["icon"] == "info"
-    app.history.undo()                                   # the second label's own creation
-    app.history.undo()                                   # the text of the first
-    assert L.get(app.scene, "e1")["text"] == ""
 
 
-def test_the_edit_window_changes_text_and_icon_in_one_undo_step(made):
-    panel, app = made
-    lc = panel.labels
-    click(panel, app)
-    lc.popover.finish()
-    n = len(app.history.undo_stack)
-    dlg = LabelDialog(panel, L.get(app.scene, "e1"))
-    dlg.form.text.setPlainText("one\ntwo")
-    dlg.form.icon_box.setCurrentIndex(dlg.form.icon_box.findData("plant"))
-    dlg.form.icon_box.activated.emit(dlg.form.icon_box.currentIndex())
-    panel._exec = lambda d: True
-    lc._store("e1", **dlg.values())
-    assert len(app.history.undo_stack) == n + 1
-    assert (L.get(app.scene, "e1")["text"], L.get(app.scene, "e1")["icon"]) == ("one\ntwo", "plant")
-    lc.count()
-    assert [t for k, _i, t in label_rows(panel) if k == "label"] == ["one"]            # a row is one line
-    app.history.undo()
-    assert L.get(app.scene, "e1")["icon"] == "info" and L.get(app.scene, "e1")["text"] == ""
 
 
-def test_formatting_buttons_preview_and_the_icons_are_seen(made):
-    panel, app = made
-    form = panel.labels.popover.form
-    form.text.setPlainText("hello")
-    c = form.text.textCursor()
-    c.select(c.SelectionType.Document)
-    form.text.setTextCursor(c)
-    form.format_buttons[0].click()                        # bold
-    assert form.text.toPlainText() == "<b>hello</b>"
-    form.format_buttons[3].click()                        # list
-    assert "<ul>" in form.text.toPlainText()
-    form.text.setPlainText("x <b>y</b> <script>z</script>")
-    assert not form.preview.isHidden()
-    assert "&lt;script&gt;" in R.clean_html(form.text.toPlainText()) and "y" in form.preview.toPlainText()
-    form.text.setPlainText("just one line")
-    assert form.preview.isHidden()
-    from PySide6.QtCore import QSize
-    for i in range(form.icon_box.count()):                # every icon draws something (not just a name)
-        img = form.icon_box.itemIcon(i).pixmap(QSize(20, 20)).toImage()
-        assert any(img.pixelColor(x, y).alpha() > 0 for x in range(img.width()) for y in range(img.height())), i
-    assert form.icon_box.iconSize().width() >= 20
 
 
 # ---- not making anyone wait --------------------------------------------------------------------------
@@ -416,65 +354,10 @@ def _photo(qapp):
     return img
 
 
-def test_adding_a_picture_in_the_popover_is_one_undo_step_and_keeps_the_text_light(made, qapp):
-    panel, app = made
-    lc = panel.labels
-    click(panel, app)
-    form = lc.popover.form
-    form.text.setPlainText("Wall")
-    lc.popover.form._commit_text()
-    n = len(app.history.undo_stack)
-    assert form.add_image(_photo(qapp), "Lime wall")
-    assert len(app.history.undo_stack) == n + 1
-    a = L.get(app.scene, "e1")
-    assert a["text"] == "[img 1]Wall" and len(a["text"]) < 40                      # a marker, not base64
-    (im,) = a["images"]
-    assert im["alt"] == "Lime wall" and (im["w"], im["h"]) == (480, 320) and im["ref"] in L.media(app.scene)
-    assert "base64" not in form.text.toPlainText() and not form.preview.isHidden()
-    assert "base64" not in str(P.visit_data(app.scene).get("labels"))                 # the visit's data only names the picture
-    app.history.undo()
-    assert "images" not in L.get(app.scene, "e1") and L.get(app.scene, "e1")["text"] == "Wall"
-    app.history.redo()
-    assert L.get(app.scene, "e1")["images"][0]["ref"] == im["ref"]                   # the picture is still in the document
-    form.text.setPlainText("Wall")                                                    # the marker deleted by hand
-    form._commit_text()
-    assert "images" not in L.get(app.scene, "e1")
 
 
-def test_the_edit_window_edits_the_description_and_removes_the_picture(made, qapp):
-    panel, app = made
-    lc = panel.labels
-    click(panel, app)
-    lc.popover.finish()
-    dlg = LabelDialog(panel, L.get(app.scene, "e1"))
-    assert dlg.form.add_image(_photo(qapp))
-    dlg.form._alt_changed(1, "Detail")
-    n = len(app.history.undo_stack)
-    assert L.get(app.scene, "e1").get("images") is None                       # nothing is kept until OK
-    lc._store("e1", **dlg.values())
-    assert len(app.history.undo_stack) == n + 1                               # OK: ONE undo step
-    assert L.get(app.scene, "e1")["images"][0]["alt"] == "Detail"
-    dlg = LabelDialog(panel, L.get(app.scene, "e1"))
-    assert len(dlg.form._rows) == 1
-    dlg.form._remove_image(1)
-    lc._store("e1", **dlg.values())
-    assert "images" not in L.get(app.scene, "e1") and L.get(app.scene, "e1")["text"] == ""
 
 
-def test_pasting_a_picture_from_the_clipboard(made, qapp):
-    from PySide6.QtCore import QMimeData
-    panel, app = made
-    lc = panel.labels
-    click(panel, app)
-    mime = QMimeData()
-    mime.setImageData(_photo(qapp))
-    assert lc.popover.form.text.canInsertFromMimeData(mime)
-    lc.popover.form.text.insertFromMimeData(mime)
-    assert L.get(app.scene, "e1")["images"] and "[img 1]" in L.get(app.scene, "e1")["text"]
-    mime2 = QMimeData()
-    mime2.setText("plain paste")
-    lc.popover.form.text.insertFromMimeData(mime2)
-    assert "plain paste" in lc.popover.form.text.toPlainText()
 
 
 def test_picture_goes_to_the_manifest_and_is_clean_and_heavy_labels_warn(made, qapp, tmp_path, monkeypatch):
@@ -507,19 +390,6 @@ def test_picture_goes_to_the_manifest_and_is_clean_and_heavy_labels_warn(made, q
     assert any("weigh" in w[0] for w in res.warnings)
 
 
-def test_the_preview_is_what_the_page_shows_and_empty_marks_leave_nothing_to_preview(made):
-    panel, app = made
-    form = panel.labels.popover.form
-    shown = {}
-    for source in ("Concrete<b></b>", "<b></b>", "  \n  ", "plain", "one\ntwo", "<b>bold</b>", "x <i></i><b>y</b>"):
-        form.text.setPlainText(source)
-        shown[source] = (not form.preview.isHidden(), form.preview.toPlainText())
-    assert shown["Concrete<b></b>"][0] is False and shown["<b></b>"][0] is False
-    assert shown["  \n  "][0] is False and shown["plain"][0] is False
-    assert shown["one\ntwo"] == (True, "one\ntwo") and shown["<b>bold</b>"] == (True, "bold")
-    assert shown["x <i></i><b>y</b>"][0] is True
-    form.text.setPlainText("x <b>y</b>")
-    assert R.export_fields("x <b>y</b>")["html"] == "x <b>y</b>" and "<b>" in form.preview.toHtml() or "y" in form.preview.toPlainText()
 
 
 # ---- pictures kept once (manifest ``images``) -----------------------------------------------------
@@ -653,3 +523,366 @@ def test_closing_the_tool_prunes_the_unused_pictures(made, qapp):
     app.history.undo()
     app.history.undo()
     assert L.resolved_images(app.scene, L.get(app.scene, "e1"))
+
+
+# ---- the one edit window: WYSIWYG, buttons, pasted HTML, pictures, videos ---------------------------------------------------
+
+def _select_all(form):
+    form.text.selectAll()
+
+
+def test_a_click_opens_the_window_and_writing_there_is_one_undo_step_each(made):
+    panel, app = made
+    lc = panel.labels
+    click(panel, app)
+    assert lc.popover.isVisible() and lc.popover.label_id == "e1"
+    n = len(app.history.undo_stack)
+    form = lc.popover.form
+    form.set_values("", "info")
+    form.text.setPlainText("Lime plaster\nthree coats")
+    _select_all(form)
+    form.buttons["bold"].click()
+    lc.popover.finish()
+    assert not lc.popover.isVisible()
+    a = L.get(app.scene, "e1")
+    assert a["text"] == "<b>Lime plaster</b>\n<b>three coats</b>" and len(app.history.undo_stack) == n + 1
+    lc.count()
+    assert [t for k, _i, t in label_rows(panel) if k == "label"] == ["Lime plaster"]                  # the tree follows
+    click(panel, app)
+    lc.popover.form.icon_box.setCurrentIndex(lc.popover.form.icon_box.findData("door"))
+    lc.popover.form.icon_box.activated.emit(lc.popover.form.icon_box.currentIndex())
+    assert L.get(app.scene, "e2")["icon"] == "door"
+    app.history.undo()
+    assert L.get(app.scene, "e2")["icon"] == "info"
+    app.history.undo()                                   # the second label's own creation
+    app.history.undo()                                   # the text of the first
+    assert L.get(app.scene, "e1")["text"] == ""
+
+
+def test_the_edit_window_is_the_one_that_opens_on_the_click(made):
+    """Making a label and editing one open the SAME window: one object, one look, a window that moves and resizes."""
+    panel, app = made
+    lc = panel.labels
+    click(panel, app)
+    first = lc.popover
+    win = first
+    assert win.windowFlags() & Qt.Tool and not win.windowFlags() & Qt.FramelessWindowHint      # a title bar: it can be moved
+    assert win.isSizeGripEnabled() and win.minimumSize() != win.maximumSize()                   # and resized
+    win.form.set_values("", "info")
+    win.form.text.setPlainText("one\ntwo")
+    win.form.icon_box.setCurrentIndex(win.form.icon_box.findData("plant"))
+    win.form.icon_box.activated.emit(win.form.icon_box.currentIndex())
+    n = len(app.history.undo_stack)
+    win.finish()
+    assert len(app.history.undo_stack) == n + 1
+    assert (L.get(app.scene, "e1")["text"], L.get(app.scene, "e1")["icon"]) == ("one\ntwo", "plant")
+    lc.edit_label("e1")
+    assert lc.popover is first and first.isVisible() and first.label_id == "e1"                 # editing: the same window
+    assert first.form.source() == "one\ntwo" and first.form.icon_box.currentData() == "plant"
+    assert first.windowTitle()
+
+
+def test_the_window_remembers_its_size_and_place(made):
+    from PySide6.QtCore import QPoint
+    panel, app = made
+    lc = panel.labels
+    win = lc.popover
+    win.open_for("e1", "x", "info", QPoint(100, 100))
+    win.setGeometry(150, 120, 520, 430)
+    win.finish()
+    win.open_for("e1", "x", "info", QPoint(300, 300))               # another click: the window stays where the person left it
+    assert win.geometry().getRect() == (150, 120, 520, 430)
+    win.finish()
+    from visita_virtual import label_editor
+    assert label_editor.QSettings().value(label_editor._GEOMETRY_KEY) == "150,120,520,430"        # and for the next session
+
+
+def test_the_window_is_not_a_second_kind_of_dialog():
+    from visita_virtual import dialogs
+    assert not hasattr(dialogs, "LabelDialog")
+
+
+def test_there_is_no_html_to_write_and_the_buttons_are_the_usual_ones(made):
+    from PySide6.QtWidgets import QPlainTextEdit
+    panel, app = made
+    form = panel.labels.popover.form
+    assert not form.findChildren(QPlainTextEdit) and not hasattr(form, "preview")           # what you see is the final view
+    assert list(form.buttons) == ["heading", "bold", "italic", "underline", "clear", "bullets", "numbers", "link", "image", "video"]
+    from PySide6.QtCore import QSize
+    for key, b in form.buttons.items():                                                    # every button shows something (not just a name)
+        assert not b.icon().isNull() and b.toolTip(), key
+        img = b.icon().pixmap(QSize(18, 18)).toImage()
+        assert any(img.pixelColor(x, y).alpha() > 0 for x in range(18) for y in range(18)), key
+
+
+def test_formatting_buttons_work_on_what_you_see(made):
+    panel, app = made
+    form = panel.labels.popover.form
+    form.set_values("hello world", "info")
+    _select_all(form)
+    for key, expect in (("bold", "<b>hello world</b>"), ("italic", "<i><b>hello world</b></i>"), ("underline", "<u><i><b>hello world</b></i></u>")):
+        form.buttons[key].click()
+        assert form.source() == expect, key
+    assert all(form.buttons[k].isChecked() for k in ("bold", "italic", "underline"))
+    form.buttons["clear"].click()
+    assert form.source() == "hello world"                                                    # back to plain text
+    form.buttons["heading"].click()
+    assert form.source() == "<h3>hello world</h3>" and form.buttons["heading"].isChecked()
+    form.buttons["heading"].click()
+    assert form.source() == "hello world"
+    form.buttons["bullets"].click()
+    assert form.source() == "<ul><li>hello world</li></ul>" and form.buttons["bullets"].isChecked()
+    form.buttons["numbers"].click()
+    assert form.source() == "<ol><li>hello world</li></ol>"
+    form.buttons["numbers"].click()                                                          # the same button again takes the list off
+    assert form.source() == "hello world"
+    assert R.clean_html(form.source()) == "hello world"
+
+
+@pytest.mark.parametrize("source", ["plain\nlines", "a < b & c", "<b>Lime</b> plaster\nthree <i>coats</i> <u>u</u>", "",
+                                    "<h3>Title</h3>para<ul><li>one</li><li>two <b>b</b></li></ul>after",
+                                    '<ol><li>x</li></ol><a href="https://a.b/c?x=1&amp;y=2">link</a>', "<h4>small</h4>", "<p>&lt;b&gt; literal</p>",
+                                    "see [video https://www.youtube.com/watch?v=dQw4w9WgXcQ] ok"])
+def test_what_is_stored_comes_back_as_it_was_written(made, source):
+    """The editor shows the label as the page will and writes it back the same: opening a label and leaving it changes nothing."""
+    panel, app = made
+    form = panel.labels.popover.form
+    form.set_values(source, "info")
+    assert form.source() == source
+    seen = []
+    form.changed.connect(lambda *a: seen.append(a))
+    form._commit_text()
+    assert seen == []                                                                       # no change, no undo step
+
+
+def test_the_editor_shows_the_final_view(made):
+    panel, app = made
+    form = panel.labels.popover.form
+    form.set_values("<h3>Plaster</h3><p>Lime <b>wall</b></p><ul><li>two coats</li></ul>", "info")
+    assert form.text.toPlainText().split("\n")[:3] == ["Plaster", "Lime wall", "two coats"]       # no tags to read
+    form.set_values("x <script>alert(1)</script> y", "info")
+    assert "<script>" in form.text.toPlainText()                                             # shown as the text it is, as the page does
+
+
+def test_a_link_is_made_from_the_selection_and_only_safe_ones(made):
+    panel, app = made
+    form = panel.labels.popover.form
+    said = []
+    form.failed.connect(said.append)
+    form.set_values("see this", "info")
+    _select_all(form)
+    assert form.set_link("example.org/page")
+    assert form.source() == '<a href="https://example.org/page">see this</a>'
+    for bad in ("javascript:alert(1)", "data:text/html,x", "vbscript:x"):
+        form.set_values("see this", "info")
+        _select_all(form)
+        assert not form.set_link(bad)
+        assert form.source() == "see this"
+    assert len(said) == 3
+    form.set_values("mail me", "info")
+    _select_all(form)
+    assert form.set_link("me@example.org") and form.source() == '<a href="mailto:me@example.org">mail me</a>'
+    _select_all(form)
+    assert form.set_link("") and form.source() == "mail me"                                  # empty: the link is taken off
+
+
+def test_pasted_html_is_detected_converted_and_cleaned(made):
+    from PySide6.QtCore import QMimeData
+    panel, app = made
+    form = panel.labels.popover.form
+    notes = []
+    form.notice.connect(notes.append)
+    form.set_values("", "info")
+    page = ('<html><head><style>p{color:red}</style></head><body><!--StartFragment--><h1>Big</h1><p style="color:red">Hello '
+            '<span style="font-weight:700">bold</span> <script>alert(1)</script><a href="javascript:x">bad</a> '
+            '<a href="https://a.example/p" onclick="x()">good</a></p><img src="https://t.example/p.gif"><!--EndFragment--></body></html>')
+    mime = QMimeData()
+    mime.setHtml(page)
+    mime.setText("Big Hello bold bad good")
+    form.text.insertFromMimeData(mime)
+    got = form.source()
+    assert got == '<h3>Big</h3>Hello <b>bold</b> bad <a href="https://a.example/p">good</a>', got
+    assert notes and "<script" not in got and "style" not in got and "t.example" not in got
+    assert R.clean_html(got) == got                                                          # nothing is left for the cleaner to change
+    form.set_values("", "info")                                                              # HTML written out as plain text: it is HTML all the same
+    mime = QMimeData()
+    mime.setText('<b>typed</b> and <script>x</script> <i onclick="y">it</i>')
+    form.text.insertFromMimeData(mime)
+    assert form.source() == "<b>typed</b> and <i>it</i>"
+    form.set_values("", "info")
+    mime = QMimeData()
+    mime.setText("a < b and 3 > 2")                                                          # plain text with a stray «<» stays plain
+    form.text.insertFromMimeData(mime)
+    assert R.to_plain(form.source()) == "a < b and 3 > 2"        # (stored as a paragraph if the cleaner could take « < b and 3 >» for a tag)
+
+
+def test_pasting_a_picture_from_the_clipboard(made, qapp):
+    from PySide6.QtCore import QMimeData
+    panel, app = made
+    lc = panel.labels
+    click(panel, app)
+    mime = QMimeData()
+    mime.setImageData(_photo(qapp))
+    assert lc.popover.form.text.canInsertFromMimeData(mime)
+    lc.popover.form.text.insertFromMimeData(mime)
+    assert L.get(app.scene, "e1")["images"] and "[img 1]" in L.get(app.scene, "e1")["text"]
+    mime2 = QMimeData()
+    mime2.setText("plain paste")
+    lc.popover.form.text.insertFromMimeData(mime2)
+    assert "plain paste" in lc.popover.form.text.toPlainText()
+
+
+def test_adding_a_picture_is_one_undo_step_and_keeps_the_text_light(made, qapp):
+    panel, app = made
+    lc = panel.labels
+    click(panel, app)
+    form = lc.popover.form
+    form.set_values("", "info")
+    form.text.setPlainText("Wall")
+    form._commit_text()
+    n = len(app.history.undo_stack)
+    assert form.add_image(_photo(qapp), "Lime wall")
+    assert len(app.history.undo_stack) == n + 1
+    a = L.get(app.scene, "e1")
+    assert a["text"] == "[img 1]Wall" and len(a["text"]) < 40                      # a marker, not base64
+    (im,) = a["images"]
+    assert im["alt"] == "Lime wall" and (im["w"], im["h"]) == (480, 320) and im["ref"] in L.media(app.scene)
+    assert "base64" not in form.source() and "base64" not in str(P.visit_data(app.scene).get("labels"))   # the visit's data only names the picture
+    assert any(f.charFormat().isImageFormat() for b in [form.text.document().begin()] for f in [b.begin().fragment()])   # and it is seen in the text
+    app.history.undo()
+    assert "images" not in L.get(app.scene, "e1") and L.get(app.scene, "e1")["text"] == "Wall"
+    app.history.redo()
+    assert L.get(app.scene, "e1")["images"][0]["ref"] == im["ref"]                   # the picture is still in the document
+    form.set_values("Wall", "info", [im])                                              # the picture taken out of the text by hand
+    form.text.setPlainText("Wall")
+    form._commit_text()
+    assert "images" not in L.get(app.scene, "e1")
+
+
+def test_the_window_edits_the_description_and_removes_the_picture(made, qapp):
+    panel, app = made
+    lc = panel.labels
+    click(panel, app)
+    lc.popover.finish()
+    lc.edit_label("e1")
+    form = lc.popover.form
+    assert form.add_image(_photo(qapp))
+    form._alt_changed(1, "Detail")
+    assert L.get(app.scene, "e1")["images"][0]["alt"] == "Detail"
+    lc.popover.finish()
+    lc.edit_label("e1")
+    form = lc.popover.form
+    assert len(form._rows) == 1 and any(f.charFormat().isImageFormat() for f in [form.text.document().begin().begin().fragment()])
+    form._remove_image(1)
+    assert "images" not in L.get(app.scene, "e1") and L.get(app.scene, "e1")["text"] == ""
+    assert form.source() == ""
+
+
+def test_a_video_is_a_link_on_a_line_of_its_own(made):
+    panel, app = made
+    form = panel.labels.popover.form
+    said = []
+    form.failed.connect(said.append)
+    form.set_values("Watch this", "info")
+    assert form.insert_video("https://youtu.be/dQw4w9WgXcQ")
+    assert form.source() == "Watch this\n[video https://www.youtube.com/watch?v=dQw4w9WgXcQ]\n"[:-1]
+    for bad in ("http://youtu.be/dQw4w9WgXcQ", "https://evil.example/watch?v=dQw4w9WgXcQ", "javascript:alert(1)", "https://x.example/page.html"):
+        assert not form.insert_video(bad)
+    assert len(said) == 4 and form.source().count("[video ") == 1
+    assert "▶ YouTube" in form.text.toPlainText()
+    for n in range(2, 6):
+        form.insert_video(f"https://vimeo.com/{n}")
+    assert form.source().count("[video ") == 4                                            # the limit
+    fields = R.export_fields(form.source())
+    assert fields["html"].count("data-video=") == 4 and "<script" not in fields["html"]
+
+
+# ---- videos in the text, in the manifest, in the viewer -----------------------------------------------------
+
+@pytest.mark.parametrize("url,kind,ident", [
+    ("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3s", "youtube", "dQw4w9WgXcQ"), ("https://youtu.be/dQw4w9WgXcQ", "youtube", "dQw4w9WgXcQ"),
+    ("https://m.youtube.com/embed/dQw4w9WgXcQ", "youtube", "dQw4w9WgXcQ"), ("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ", "youtube", "dQw4w9WgXcQ"),
+    ("https://youtube.com/shorts/dQw4w9WgXcQ", "youtube", "dQw4w9WgXcQ"),
+    ("https://vimeo.com/76979871", "vimeo", "76979871"), ("https://player.vimeo.com/video/76979871?h=abc", "vimeo", "76979871"),
+    ("https://cdn.example.org/a/b.MP4", "file", ""), ("https://example.org/clip.webm?x=1", "file", "")])
+def test_which_video_addresses_pass(url, kind, ident):
+    from visita_virtual import videos
+    info = videos.parse(url)
+    assert info and info["kind"] == kind and info["id"] == ident
+
+
+@pytest.mark.parametrize("url", [
+    "http://youtu.be/dQw4w9WgXcQ", "https://youtu.be/short", "https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ", "https://evil.example/watch?v=dQw4w9WgXcQ",
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ\"onload=x", "https://user:pw@youtu.be/dQw4w9WgXcQ", "https://youtu.be:8443/dQw4w9WgXcQ",
+    "javascript:alert(1)", "data:video/mp4;base64,AAAA", "file:///c:/a.mp4", "//youtu.be/dQw4w9WgXcQ", "https://vimeo.com/abc", "https://vimeo.com/1/2",
+    "https://example.org/page.html", "https://example.org/a.mp4.exe", "https://localhost/a.mp4", "", "https://youtu.be/dQw4w9WgXcQ<b>",
+    "https://example.org/a b.mp4", "https://example.org/" + "a" * 700 + ".mp4"])
+def test_which_video_addresses_do_not_pass(url):
+    from visita_virtual import videos
+    assert videos.parse(url) is None
+
+
+def test_a_video_marker_becomes_a_link_that_says_what_it_is_and_nothing_else_does():
+    f = R.export_fields("Look [video https://youtu.be/dQw4w9WgXcQ]")
+    assert f["html"] == 'Look <a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ" data-video="youtube">▶ YouTube</a>'
+    assert f["text"] == "Look ▶ YouTube"
+    assert R.clean_html(f["html"]) == f["html"]                                             # idempotent
+    bad = R.export_fields("[video https://evil.example/x] [video javascript:alert(1)]")
+    assert "data-video" not in bad.get("html", "") and "[video https://evil.example/x]" in bad["text"]
+    # a hand-written link cannot claim to be a video it is not, or point where a video may not
+    assert 'data-video' not in R.clean_html('<a href="https://evil.example/x" data-video="youtube">x</a>')
+    assert 'data-video' not in R.clean_html('<a href="https://vimeo.com/123" data-video="youtube">x</a>')
+    assert 'data-video="vimeo"' in R.clean_html('<a href="https://vimeo.com/123" data-video="vimeo" onclick="x">x</a>')
+    assert 'onclick' not in R.clean_html('<a href="https://vimeo.com/123" data-video="vimeo" onclick="x">x</a>')
+
+
+def _man_html(html):
+    return {"title": "t", "lang": "en", "points": [{"id": "a", "tags": [{"yaw": 0, "pitch": 0, "text": "t", "html": html}]}]}
+
+
+def test_the_manifest_checks_video_links_with_stable_codes():
+    ok = '<a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ" data-video="youtube">▶ YouTube</a>'
+    assert validate_manifest(_man_html(ok)) == []
+    assert validate_manifest(_man_html('<a href="https://cdn.example.org/a.mp4" data-video="file">v</a>')) == []
+    for bad in ('<a href="https://evil.example/v" data-video="youtube">x</a>', '<a href="http://youtu.be/dQw4w9WgXcQ" data-video="youtube">x</a>',
+                '<a href="https://vimeo.com/12" data-video="youtube">x</a>', '<a href="javascript:x" data-video="file">x</a>',
+                '<a data-video="file">x</a>', '<a href="https://example.org/a.html" data-video="file">x</a>'):
+        assert [i["code"] for i in validate_manifest(_man_html(bad))] == ["video_invalid"], bad
+    many = ok * 5
+    assert "video_too_many" in [i["code"] for i in validate_manifest(_man_html(many))]
+    assert validate_manifest(_man_html('<a href="https://example.org/">a link, not a video</a>')) == []
+
+
+def test_a_video_goes_from_the_label_to_the_manifest(made, tmp_path):
+    panel, app = made
+    for x in (2, 6):
+        P.add_point(app.history, app.scene, app.viewport.camera, (x, 3, 0), None, alt=1.6)
+    L.add_label(app.history, app.scene, (4.0, 0.0, 1.5), (0, 1, 0), "Tour [video https://youtu.be/dQw4w9WgXcQ]", "info")
+    deps, calls = make_deps()
+    flow.generate(app, P.to_visit(app.scene), flow.Options(out_dir=tmp_path), deps=deps)
+    manifest = next(c for c in calls.log if c[0] == "html")[1]
+    tags = [t for p in manifest["points"] for t in p["tags"]]
+    assert tags and all('data-video="youtube"' in t["html"] and "dQw4w9WgXcQ" in t["html"] for t in tags)
+    assert validate_manifest(manifest) == []
+
+
+def test_pasted_html_sanitiser():
+    s = R.sanitize_pasted
+    assert s("plain <1") == "plain <1" and s("") == ""
+    assert s("<div>a</div><div>b</div>") == "a<br>b"
+    assert s("<p>one</p><p>two</p>") == "<p>one</p><p>two</p>"
+    assert s('<b style="font-weight:normal">not bold</b> <strong>bold</strong> <em>it</em>') == "not bold <b>bold</b> <i>it</i>"
+    assert s("<h2>A</h2><h5>B</h5>") == "<h3>A</h3><h4>B</h4>"
+    assert s('<span style="font-style: italic; text-decoration: underline">x</span>') == "<i><u>x</u></i>" or s(
+        '<span style="font-style: italic; text-decoration: underline">x</span>') == "<u><i>x</i></u>"
+    assert s("<script>alert(1)</script><style>b{}</style>text<iframe src=x>in</iframe>") == "text"
+    assert s('<a href="javascript:x()">j</a><a href="https://ok.example">k</a>') == 'j<a href="https://ok.example">k</a>'
+    assert s('<img src="data:image/png;base64,AAAA">t') == "t"
+    for hostile in HOSTILE:
+        cleaned = R.clean_html(s(hostile))
+        for live in ("<script", "<iframe", "<svg", "<style", "<object", "javascript:"):
+            assert live not in cleaned.lower(), (hostile, cleaned)
+        assert not re.search(r"<[a-z][^>]*\son\w+\s*=", cleaned, re.I), (hostile, cleaned)
+
+
+# ---- the viewer ----------------------------------------------------------------------------------------------

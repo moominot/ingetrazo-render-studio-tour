@@ -54,7 +54,7 @@ El manifest és un JSON que descriu la visita. `visita_virtual.export.build.buil
 
 ### HTML de les etiquetes (`tags[].html`)
 
-Subconjunt segur: `b`, `strong`, `i`, `em`, `u`, `br`, `p`, `ul`, `ol`, `li`, `h3`, `h4`, `a` i `img`. **Cap atribut** excepte `href` a `a` (només amb esquema `http:`, `https:` o `mailto:`) i, a `img`, `src`, `alt`, `width` i `height` (vegeu «Imatges»; `data-img` també). Res d'estils, classes, `script`, `style`, `iframe`, `svg`, esdeveniments (`onclick`, `onerror`…) ni `javascript:`; `data:` només com a `src` d'una imatge (vegeu «Imatges»). Exemple:
+Subconjunt segur: `b`, `strong`, `i`, `em`, `u`, `br`, `p`, `ul`, `ol`, `li`, `h3`, `h4`, `a` i `img`. **Cap atribut** excepte `href` a `a` (només amb esquema `http:`, `https:` o `mailto:`), `data-video` a `a` (vegeu «Vídeos») i, a `img`, `src`, `alt`, `width` i `height` (vegeu «Imatges»; `data-img` també). Res d'estils, classes, `script`, `style`, `iframe`, `svg`, esdeveniments (`onclick`, `onerror`…) ni `javascript:`; `data:` només com a `src` d'una imatge (vegeu «Imatges»). Exemple:
 
 ```json
 {"yaw": 30, "pitch": 5, "icon": "material",
@@ -77,6 +77,23 @@ Subconjunt segur: `b`, `strong`, `i`, `em`, `u`, `br`, `p`, `ul`, `ol`, `li`, `h
 - **Compatibilitat**: un manifest antic amb `<img src="data:image/…;base64,…">` dins l'`html` continua funcionant (el visor accepta aquest `src` si és un `data:` de jpeg/png/webp; qualsevol altra font — `http(s):`, `svg+xml`, rutes, `javascript:` — fa que la imatge es descarti).
 - `alt` com a text (màx. 300 caràcters); `width` i `height` només si tots dos són enters positius (reserven la forma de la imatge mentre carrega). Estil: `max-width:100%`. Un toc sobre una imatge d'una etiqueta oberta l'amplia a pantalla completa (un toc o `Esc` la tanca).
 - **Validació** (`validate_manifest`, codis estables): `images_invalid` (no és un objecte o en té més de 200), `image_name_invalid` (nom no permès), `image_data_invalid` (no és un `data:image/jpeg|png|webp;base64` d'una imatge real), `image_too_big` (supera els 300 000 bytes), `image_unknown` (un `html` nomena una imatge que no hi és o no és vàlida). `build_html` treu del diccionari les imatges que cap `html` no fa servir.
+
+**Vídeos enllaçats (`<a href="…" data-video="youtube|vimeo|file">`).** Una etiqueta pot portar vídeos **per enllaç**: no es descarrega ni s'incrusta cap dada, només l'adreça. L'`html` ho escriu com un enllaç normal amb `data-video` (el tipus), que el visor transforma en un reproductor; sense JavaScript, o on el visor no pot reproduir-lo, **continua sent un enllaç** (mai un quadre buit). Llista blanca (`visita_virtual/videos.py`; el visor porta la mateixa a `parseVideo`):
+
+| `data-video` | Adreces acceptades (només `https`, sense usuari/contrasenya, port 443) | Què fa el visor |
+|---|---|---|
+| `youtube` | `youtube.com/watch?v=ID`, `youtu.be/ID`, `/embed/ID`, `/shorts/ID` (també `www.`, `m.`, `music.` i `youtube-nocookie.com`); `ID` = 11 caràcters `[A-Za-z0-9_-]` | `iframe` de `https://www.youtube-nocookie.com/embed/ID` |
+| `vimeo` | `vimeo.com/ID`, `player.vimeo.com/video/ID` (`ID` = xifres) | `iframe` de `https://player.vimeo.com/video/ID` |
+| `file` | qualsevol adreça `https` que acabi en `.mp4`, `.webm` o `.ogv` (un fitxer multimèdia no executa codi) | `<video controls preload="metadata" playsinline>` |
+
+L'`href` de l'`html` és l'adreça **canònica** (`https://www.youtube.com/watch?v=ID`, `https://vimeo.com/ID`, o la del fitxer); l'adreça del marc **no es llegeix mai de l'etiqueta**: el visor la construeix ell mateix a partir de l'identificador, així que un `html` no pot fer-li enquadrar res més que aquests dos serveis. Màxim 4 per etiqueta.
+
+- **Seguretat del marc:** `sandbox="allow-scripts allow-same-origin allow-presentation"` (sense `allow-top-navigation`, `allow-forms`, `allow-popups`), `allow="autoplay; fullscreen; picture-in-picture"`, `referrerpolicy="strict-origin-when-cross-origin"`. Els enllaços `a` s'obren amb `target="_blank" rel="noopener noreferrer"`.
+- **Privadesa:** el visor **no demana res a la xarxa fins que la persona prem «reprodueix»** (es veu un quadre negre amb un botó, i a sota l'enllaç al vídeo); el visor continua sense rastrejar qui l'obre. En tancar l'etiqueta o canviar de pano, el vídeo s'atura i es treu.
+- **On no es pot reproduir:** en obrir-lo des de `file://` YouTube i Vimeo no deixen ser enquadrats (no hi ha *referrer*): el visor mostra **només l'enllaç** (s'obre en una pestanya nova). Un fitxer `.mp4/.webm` sí que es reprodueix des de `file://`. Si el fitxer falla en carregar-se (error de xarxa, format), el quadre desapareix i queda l'enllaç.
+- Un `data-video` amb una adreça no admesa, o amb un tipus que no coincideix amb l'adreça, **perd el `data-video`** (és un enllaç normal si el seu `href` és segur); el netejador de l'exportador fa el mateix.
+- **Validació** (`validate_manifest`, codis estables): `video_invalid` (un enllaç amb `data-video` la llista blanca del qual no passa: adreça no `https`, domini no admès, identificador mal format, o tipus que no coincideix) i `video_too_many` (més de 4 en una etiqueta).
+- **A l'extensió**, el text de l'etiqueta porta el vídeo com a marcador `[video ADREÇA]` (com `[img N]` per a les imatges); `rich_text.expand_videos` el converteix en l'enllaç de dalt. Una adreça no admesa deixa el marcador com a text.
 
 **Defensa en profunditat:** l'exportador neteja, però el visor **torna a netejar** sempre: analitza l'`html` amb `DOMParser` (inert), i reconstrueix l'arbre node a node amb aquesta llista blanca (un element desconegut perd l'etiqueta i conserva el text; `script`, `style`, `iframe`, `svg`… es descarten amb el contingut; un `a` amb `href` no permès perd l'enllaç). Els `a` s'obren en pestanya nova amb `target="_blank" rel="noopener noreferrer"`. `html` ha de ser text (`tag_html` si no); no es valida el contingut, el visor no es refia de res.
 
@@ -101,7 +118,7 @@ Al visor, el text d'una etiqueta no es talla: en passar-hi per sobre o prop del 
 
 ## 4. Validació
 
-`build_html` llança `ManifestError` (subclasse de `ValueError`) **amb tots els problemes alhora**, sense escriure res. `error.issues` és una llista de `{"code","point","field","message"}` (el `code` és estable i es pot traduir; el missatge és en anglès). `validate_manifest(manifest, assets=None)` torna només la llista. Codis: `manifest_not_object`, `title_missing`, `lang_unknown`, `points_missing`, `point_not_object`, `point_id_missing`, `point_duplicate`, `start_unknown`, `map_invalid`, `floors_invalid`, `floor_duplicate`, `floor_unknown`, `maps_invalid`, `map_duplicate`, `map_floor_unknown`, `pos_invalid`, `map_unknown`, `map_pos_invalid`, `map_pos_range`, `link_not_object`, `link_unknown`, `link_self`, `not_number`, `not_text`, `pitch_range`, `tag_not_object`, `tag_angles`, `tag_icon`, `tag_html`, `images_invalid`, `image_name_invalid`, `image_data_invalid`, `image_too_big`, `image_unknown`, `image_missing`, `image_file`, `image_format`, `map_image_missing`, `map_image_file`.
+`build_html` llança `ManifestError` (subclasse de `ValueError`) **amb tots els problemes alhora**, sense escriure res. `error.issues` és una llista de `{"code","point","field","message"}` (el `code` és estable i es pot traduir; el missatge és en anglès). `validate_manifest(manifest, assets=None)` torna només la llista. Codis: `manifest_not_object`, `title_missing`, `lang_unknown`, `points_missing`, `point_not_object`, `point_id_missing`, `point_duplicate`, `start_unknown`, `map_invalid`, `floors_invalid`, `floor_duplicate`, `floor_unknown`, `maps_invalid`, `map_duplicate`, `map_floor_unknown`, `pos_invalid`, `map_unknown`, `map_pos_invalid`, `map_pos_range`, `link_not_object`, `link_unknown`, `link_self`, `not_number`, `not_text`, `pitch_range`, `tag_not_object`, `tag_angles`, `tag_icon`, `tag_html`, `images_invalid`, `image_name_invalid`, `image_data_invalid`, `image_too_big`, `image_unknown`, `video_invalid`, `video_too_many`, `image_missing`, `image_file`, `image_format`, `map_image_missing`, `map_image_file`.
 
 ## 5. Temes i CSS propi
 

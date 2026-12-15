@@ -10,15 +10,18 @@
     ca: { panel: "Panell", view: "Vista", points: "Punts", gyro: "Giroscopi: mou el mòbil per mirar al voltant", cardboard: "Ulleres de cartró (Cardboard): posa el mòbil horitzontal",
           vr: "Ulleres de realitat virtual", fullscreen: "Pantalla completa", nogl: "Aquest navegador no pot mostrar el 360° (falta WebGL). Es mostra la imatge plana; fes servir la llista de punts per canviar de vista.",
           nogyro: "Aquest dispositiu no té giroscopi (o no deixa llegir-lo).", gyrodenied: "Permís del giroscopi denegat.", vrfail: "No s'ha pogut entrar en VR: ",
-          loading: "Carregant…", loadfail: "No s'ha pogut carregar la imatge.", goto: "Vés a ", map: "Mapa", mapexp: "Amplia el mapa", mapclose: "Tanca el mapa", tags: "Mostra o amaga les etiquetes" },
+          loading: "Carregant…", loadfail: "No s'ha pogut carregar la imatge.", goto: "Vés a ", map: "Mapa", mapexp: "Amplia el mapa", mapclose: "Tanca el mapa", tags: "Mostra o amaga les etiquetes",
+          vplay: "Reprodueix el vídeo", vopen: "Obre el vídeo en una pestanya nova", vfail: "No s'ha pogut reproduir el vídeo aquí." },
     es: { panel: "Panel", view: "Vista", points: "Puntos", gyro: "Giroscopio: mueve el móvil para mirar alrededor", cardboard: "Gafas de cartón (Cardboard): pon el móvil en horizontal",
           vr: "Gafas de realidad virtual", fullscreen: "Pantalla completa", nogl: "Este navegador no puede mostrar el 360° (falta WebGL). Se muestra la imagen plana; usa la lista de puntos para cambiar de vista.",
           nogyro: "Este dispositivo no tiene giroscopio (o no deja leerlo).", gyrodenied: "Permiso del giroscopio denegado.", vrfail: "No se ha podido entrar en VR: ",
-          loading: "Cargando…", loadfail: "No se ha podido cargar la imagen.", goto: "Ir a ", map: "Mapa", mapexp: "Ampliar el mapa", mapclose: "Cerrar el mapa", tags: "Mostrar u ocultar las etiquetas" },
+          loading: "Cargando…", loadfail: "No se ha podido cargar la imagen.", goto: "Ir a ", map: "Mapa", mapexp: "Ampliar el mapa", mapclose: "Cerrar el mapa", tags: "Mostrar u ocultar las etiquetas",
+          vplay: "Reproducir el vídeo", vopen: "Abrir el vídeo en una pestaña nueva", vfail: "No se ha podido reproducir el vídeo aquí." },
     en: { panel: "Panel", view: "View", points: "Points", gyro: "Gyroscope: move your phone to look around", cardboard: "Cardboard headset: put the phone in landscape",
           vr: "Virtual reality headset", fullscreen: "Fullscreen", nogl: "This browser cannot show the 360° view (WebGL is missing). The flat image is shown; use the list of points to change view.",
           nogyro: "This device has no gyroscope (or does not allow reading it).", gyrodenied: "Gyroscope permission denied.", vrfail: "Could not enter VR: ",
-          loading: "Loading…", loadfail: "The image could not be loaded.", goto: "Go to ", map: "Map", mapexp: "Enlarge the map", mapclose: "Close the map", tags: "Show or hide the tags" }
+          loading: "Loading…", loadfail: "The image could not be loaded.", goto: "Go to ", map: "Map", mapexp: "Enlarge the map", mapclose: "Close the map", tags: "Show or hide the tags",
+          vplay: "Play the video", vopen: "Open the video in a new tab", vfail: "The video could not be played here." }
   };
   var L = I18N[T.lang] || I18N.en;
   document.querySelectorAll("[data-i]").forEach(function (e) { e.textContent = L[e.getAttribute("data-i")] || ""; });
@@ -122,6 +125,51 @@
     return /^(https?:\/\/|mailto:)[^\s]/i.test(v) ? v : "";
   }
   var IMGRE = /^data:image\/(jpeg|png|webp);base64[,][A-Za-z0-9+\/]+={0,2}$/i;   /* embedded pictures only: nothing is ever fetched from the network */
+  /* ---------- linked videos: the same white list as visita_virtual/videos.py; the embed address is built HERE from an id, never taken from the tag ---------- */
+  function parseVideo(raw) {
+    var u; try { u = new URL(String(raw || "").trim()); } catch (x) { return null; }
+    if (u.protocol !== "https:" || u.username || u.password || (u.port && u.port !== "443")) return null;
+    var h = u.hostname.toLowerCase(), parts = u.pathname.split("/").filter(Boolean), id = "";
+    if (/^((www|m|music)\.)?youtube\.com$|^(www\.)?youtube-nocookie\.com$/.test(h)) {
+      id = parts[0] === "watch" ? (u.searchParams.get("v") || "") : (parts.length === 2 && /^(embed|shorts|live|v)$/.test(parts[0]) ? parts[1] : "");
+      return /^[A-Za-z0-9_-]{11}$/.test(id) ? { kind: "youtube", id: id, url: "https://www.youtube.com/watch?v=" + id } : null;
+    }
+    if (h === "youtu.be") return parts.length === 1 && /^[A-Za-z0-9_-]{11}$/.test(parts[0]) ? { kind: "youtube", id: parts[0], url: "https://www.youtube.com/watch?v=" + parts[0] } : null;
+    if (h === "vimeo.com" || h === "www.vimeo.com" || h === "player.vimeo.com") {
+      id = h === "player.vimeo.com" ? (parts.length === 2 && parts[0] === "video" ? parts[1] : "") : (parts.length === 1 ? parts[0] : "");
+      return /^[0-9]{1,12}$/.test(id) ? { kind: "vimeo", id: id, url: "https://vimeo.com/" + id } : null;
+    }
+    return /\.(mp4|webm|ogv)$/i.test(u.pathname) && h.indexOf(".") > 0 ? { kind: "file", id: "", url: u.href } : null;
+  }
+  function videoNode(info, text) {     /* nothing is requested until the person presses play; where it cannot play (a file:// page cannot frame YouTube) there is only the link */
+    var box = document.createElement("div"); box.className = "vid";
+    var web = /^https?:$/.test(location.protocol), frame = null, play = null;
+    if (info.kind === "file" || web) {
+      frame = document.createElement("div"); frame.className = "vframe";
+      play = document.createElement("button"); play.type = "button"; play.className = "vplay"; play.textContent = "\u25b6"; play.setAttribute("aria-label", L.vplay); play.title = L.vplay;
+      frame.appendChild(play); box.appendChild(frame);
+    }
+    var a = document.createElement("a"); a.className = "vlink"; a.href = info.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = text || L.vopen; a.title = L.vopen;
+    var media = null;
+    function reset() { if (media) { if (media.pause) media.pause(); if (media.parentNode) media.parentNode.removeChild(media); media = null; } if (play) play.hidden = false; }
+    box.reset = reset;
+    if (play) play.addEventListener("click", function () {      /* (the click goes on up: it also opens the tag) */
+      if (info.kind === "file") {
+        media = document.createElement("video"); media.controls = true; media.preload = "metadata"; media.setAttribute("playsinline", ""); media.src = info.url;
+        media.addEventListener("error", function () { reset(); box.classList.add("failed"); a.title = L.vfail; });
+        frame.appendChild(media); play.hidden = true; var pr = media.play(); if (pr && pr.catch) pr.catch(function () {});
+      } else {
+        media = document.createElement("iframe");
+        media.src = (info.kind === "youtube" ? "https://www.youtube-nocookie.com/embed/" + info.id + "?autoplay=1&rel=0&playsinline=1" : "https://player.vimeo.com/video/" + info.id + "?autoplay=1&dnt=1");
+        media.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
+        media.setAttribute("allow", "autoplay; fullscreen; picture-in-picture"); media.setAttribute("allowfullscreen", "");
+        media.setAttribute("referrerpolicy", "strict-origin-when-cross-origin"); media.title = text || L.vplay;
+        frame.appendChild(media); play.hidden = true;
+      }
+    });
+    box.appendChild(a);
+    return box;
+  }
   function dimOf(v) { v = parseInt(v, 10); return v > 0 && v < 4000 ? String(v) : ""; }
   function copyClean(src, dst, depth) {
     if (depth > 24) { dst.appendChild(document.createTextNode(src.textContent || "")); return; }
@@ -146,6 +194,10 @@
       if (tag === "A") {
         var h = safeUrl(n.getAttribute("href"));
         if (!h) { copyClean(n, dst, depth + 1); continue; }
+        if (n.hasAttribute("data-video")) {                            /* a video: only an address that passes, of the kind it says; otherwise a plain link */
+          var vi = parseVideo(h);
+          if (vi && vi.kind === n.getAttribute("data-video")) { dst.appendChild(videoNode(vi, (n.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80))); continue; }
+        }
         e.setAttribute("href", h); e.setAttribute("target", "_blank"); e.setAttribute("rel", "noopener noreferrer");
       }
       if (tag !== "BR") copyClean(n, e, depth + 1);
@@ -267,7 +319,12 @@
     vel = [vel[0] * .92, vel[1] * .92]; if (Math.abs(vel[0]) < .02 && Math.abs(vel[1]) < .02) vel = [0, 0];
     clampv(); dirty = true;
   }
-  function closeTags() { overlay.querySelectorAll(".tag.open").forEach(function (t) { t.classList.remove("open"); t.firstChild.setAttribute("aria-expanded", "false"); }); }
+  function closeTags() {
+    overlay.querySelectorAll(".tag.open").forEach(function (t) {
+      t.classList.remove("open"); t.firstChild.setAttribute("aria-expanded", "false");
+      t.querySelectorAll(".vid").forEach(function (v) { if (v.reset) v.reset(); });          /* a video stops when its tag closes */
+    });
+  }
   cv.addEventListener("pointerdown", function (e) {
     if (tr) return;                                    /* a journey in progress is not interrupted */
     closeTags();                                       /* a tap on the picture closes the open text */

@@ -141,39 +141,34 @@ def test_set_visible_is_one_step_and_keeps_the_label_clean(made):
     assert not L.set_visible(app.history, app.scene, "nope", False)
 
 
-def test_edit_opens_the_window_and_ok_is_one_undo_step(made):
+def test_edit_opens_the_window_and_every_change_is_one_undo_step(made):
     panel, app = made
     two_points_and_a_wall_label(panel, app)
     panel.tree.select_node("label", "p1|e1")
     assert panel.edit_btn.isEnabled() and panel.look.isEnabled() and panel.remove.isEnabled()
-    seen = {}
-
-    def accept(dlg):
-        seen["title"] = dlg.windowTitle()
-        dlg.form.text.setPlainText("Lime plaster")
-        dlg.form.icon_box.setCurrentIndex(dlg.form.icon_box.findData("door"))
-        dlg.form.icon_box.activated.emit(dlg.form.icon_box.currentIndex())
-        return True
-
-    panel._exec = accept
+    win = panel.labels.popover
+    assert not win.isVisible()
     n = len(app.history.undo_stack)
     panel.edit_selected()
-    assert seen["title"] == "Edit label"
+    assert win.isVisible() and win.windowTitle() == "Edit label" and win.label_id == "e1"      # the same window that opens when a label is made
+    win.form.text.setPlainText("Lime plaster")
+    win.form.icon_box.setCurrentIndex(win.form.icon_box.findData("door"))
+    win.form.icon_box.activated.emit(win.form.icon_box.currentIndex())
+    win.finish()
     a = L.get(app.scene, "e1")
-    assert (a["text"], a["icon"]) == ("Lime plaster", "door") and len(app.history.undo_stack) == n + 1
-    panel._exec = lambda dlg: False                                    # cancel: nothing changes
+    assert (a["text"], a["icon"]) == ("Lime plaster", "door") and len(app.history.undo_stack) == n + 2       # the icon, the text
     panel.edit_selected()
-    assert len(app.history.undo_stack) == n + 1
+    win.finish()                                                         # nothing was changed: no step
+    assert len(app.history.undo_stack) == n + 2
 
 
 def test_double_click_edits_and_look_and_remove_work_on_a_label(made):
     panel, app = made
     two_points_and_a_wall_label(panel, app)
     item = panel.tree.item_for("label", "p2|e1")
-    opened = []
-    panel._exec = lambda dlg: opened.append(dlg.windowTitle()) or False
     panel._double_clicked(item, 0)
-    assert opened == ["Edit label"]
+    assert panel.labels.popover.isVisible() and panel.labels.popover.label_id == "e1"
+    panel.labels.popover.finish()
     panel.tree.select_node("label", "p2|e1")
     panel.look_selected()
     assert (app.viewport.camera.target.x(), app.viewport.camera.target.z()) == pytest.approx((4.0, 1.5))

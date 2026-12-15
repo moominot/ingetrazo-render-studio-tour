@@ -47,7 +47,7 @@ def left_text(fraction: float, elapsed: float) -> str:
 class GenerateDialog(QDialog):
     def __init__(self, parent=None, on_cancel=None, confirm=None, on_hidden=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle(tr("Visita virtual"))
+        self.setWindowTitle(tr("Render Studio 360 Tour"))
         self.setWindowModality(Qt.WindowModal)
         self.setMinimumWidth(400)
         self._on_cancel, self._on_hidden = on_cancel, on_hidden
@@ -128,7 +128,7 @@ class GenerateDialog(QDialog):
         self.hide_it()
 
     def _ask(self, text: str) -> bool:
-        return QMessageBox.question(self, tr("Visita virtual"), text) == QMessageBox.Yes
+        return QMessageBox.question(self, tr("Render Studio 360 Tour"), text) == QMessageBox.Yes
 
     def _cancel_asked(self) -> None:
         """Cancel was pressed: sure? (after a minute); the window stays until the flow really stops."""

@@ -1,0 +1,16 @@
+# Esborrany de la fitxa del catàleg (gestor d'extensions). NO és publicada: cal un repositori, un ZIP amb el sha256 i la versió.
+# El gestor d'extensions només mostra el nom d'un catàleg: una instal·lació a mà es veu com a «visita_virtual».
+id = "visita_virtual"
+author = "moominot"
+license = "GPL-3.0-or-later"
+tags = ["architecture", "rendering"]
+
+[name]
+ca = "Render Studio 360 Tour"
+es = "Render Studio 360 Tour"
+en = "Render Studio 360 Tour"
+
+[summary]
+ca = "Visites virtuals 360° des del model 3D: punts, zones amb mapa, etiquetes amb text, imatges i vídeos, i un sol fitxer HTML que s'obre al navegador i al mòbil."
+es = "Visitas virtuales 360° desde el modelo 3D: puntos, zonas con mapa, etiquetas con texto, imágenes y vídeos, y un único archivo HTML que se abre en el navegador y en el móvil."
+en = "360° virtual tours from the 3D model: points, zones with a map, labels with text, images and videos, and a single HTML file that opens in any browser or phone."

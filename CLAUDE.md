@@ -1,7 +1,7 @@
-# Visita virtual (extensió d'IngeTrazo)
+# Render Studio 360 Tour (extensió d'IngeTrazo; abans «Visita virtual»)
 
 Es treballa en català. Textos de la interfície en anglès al codi, amb català i castellà a `texts.py`.
-Paquet `visita_virtual` (nom visible «Visita virtual»). Disseny: `docs/DISSENY.md`; contracte entre mòduls: `docs/CONTRACTE.md`.
+Paquet `visita_virtual` (nom visible «Render Studio 360 Tour»; el paquet es continua dient `visita_virtual`). Disseny: `docs/DISSENY.md`; contracte entre mòduls: `docs/CONTRACTE.md`.
 
 - Guia d'estil de la interfície: `C:\Users\tonil\Documents\IngeTrazo\guia-estil-extensions\GUIA.md` i `docs/estil/` del repo ingetrazo-render-studio. Llegir ABANS de tocar la interfície.
 - Mai `setParent` per moure ginys ja construïts (corrupció de memòria; vegeu la memòria «PySide never reparent»).

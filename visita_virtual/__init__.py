@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Virtual visit: 360° panoramas from points marked on the 3D model, exported as one HTML.
+"""Render Studio 360 Tour: 360° panoramas from points marked on the 3D model, exported as one HTML.
 
 An extension for IngeTrazo (setup(app), docs/plugins.md). The points are
 scenes in the folder «Visita virtual»; the light, the sky and the landscape of
@@ -23,6 +23,6 @@ def setup(app) -> None:
     texts.LANGUAGE = _language
     from .panel import VisitPanel
     panel = VisitPanel(app)
-    dock = app.add_panel(texts.tr("Virtual visit"), panel, **icons.panel_icon(app, "visit"))
-    app.add_menu_action(texts.tr("Virtual visit…"), lambda: app.show_panel(dock),
+    dock = app.add_panel(texts.tr("Render Studio 360 Tour"), panel, **icons.panel_icon(app, "visit"))
+    app.add_menu_action(texts.tr("Render Studio 360 Tour…"), lambda: app.show_panel(dock),
                         tip=texts.tr("Show the tab: 360° points of view of the model, exported as one web page."))

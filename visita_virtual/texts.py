@@ -7,8 +7,8 @@ LANGUAGE = lambda: "en"  # noqa: E731 - setup() points it at IngeTrazo's
 #: English -> (Catalan, Spanish)
 _TABLE = {
     # panel and menu
-    "Virtual visit": ("Visita virtual", "Visita virtual"),
-    "Virtual visit…": ("Visita virtual…", "Visita virtual…"),
+    "Render Studio 360 Tour": ("Render Studio 360 Tour", "Render Studio 360 Tour"),
+    "Render Studio 360 Tour…": ("Render Studio 360 Tour…", "Render Studio 360 Tour…"),
     "Show the tab: 360° points of view of the model, exported as one web page.": (
         "Mostra la pestanya: punts de vista 360° del model, exportats com una sola pàgina web.",
         "Muestra la pestaña: puntos de vista 360° del modelo, exportados como una sola página web."),

@@ -1,4 +1,6 @@
-# Visita virtual
+# Render Studio 360 Tour
+
+(Abans «Visita virtual»; el paquet i la carpeta continuen sent `visita_virtual`, i la carpeta d'escenes dels documents continua sent «Visita virtual», perquè no es trenquin les instal·lacions ni els documents.)
 
 Extensió d'IngeTrazo: marca punts de vista sobre el model 3D, genera un panorama 360° de cada un amb Blender i exporta una **visita virtual en un sol fitxer HTML** (amb mapa, enllaços entre punts, text i etiquetes), que s'obre a qualsevol navegador, també al mòbil.
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The «Virtual visit» tab: three cards (Points · Map · Export) and a foot."""
+"""The «Render Studio 360 Tour» tab: three cards (Points · Map · Export) and a foot."""
 from __future__ import annotations
 
 import threading
@@ -792,7 +792,7 @@ class VisitPanel(QWidget):
             self.say(tr("«{name}» removed (Undo brings it back).", name=name))
 
     def _confirm(self, text: str) -> bool:
-        return QMessageBox.question(self, tr("Visita virtual"), text) == QMessageBox.Yes
+        return QMessageBox.question(self, tr("Render Studio 360 Tour"), text) == QMessageBox.Yes
 
     def _studio_panel(self):
         """Render Studio's panel (built when asked), or None."""

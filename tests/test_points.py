@@ -92,18 +92,31 @@ def test_remove_and_undo(app):
     assert [P.data_of(v)["id"] for v in P.point_views(app.scene)] == ["p1", "p2"]
 
 
-def test_update_keeps_the_eye_move_takes_the_camera(app):
+def test_update_takes_the_live_view_eye_and_direction(app):
     a = add(app)
-    eye = P.eye_of(a)
     cam = app.viewport.camera
-    P.update_point(app.history, app.scene, a, cam)
-    assert P.eye_of(a) == pytest.approx(eye, abs=1e-6) and P.is_point(a) and a.folder == FOLDER
     from PySide6.QtGui import QVector3D as V
     cam.target, cam.distance, cam.pitch, cam.yaw = V(1, 1, 1.5), 1.0, 0.0, -1.0
     expected = cam.eye().toTuple()
-    P.move_point(app.history, app.scene, a, cam)
+    fwd = cam.forward()
+    n = len(app.history.undo_stack)
+    assert P.update_point(app.history, app.scene, a, cam) and len(app.history.undo_stack) == n + 1
     assert P.eye_of(a) == pytest.approx(expected, abs=1e-5)
-    assert P.data_of(a)["id"] == "p1" and a.perspective
+    got = V(*[t - e for t, e in zip(a.target, P.eye_of(a))]).normalized()
+    assert (got - fwd.normalized()).length() < 1e-4                                  # the direction is kept too
+    assert P.data_of(a)["id"] == "p1" and a.perspective and P.is_point(a) and a.folder == FOLDER
+
+
+def test_the_point_knows_where_it_looks_in_the_pages_convention(app):
+    from PySide6.QtGui import QVector3D as V
+    cam = app.viewport.camera
+    a = add(app)
+    for look, yaw in (((0, 1, 0), 0), ((1, 0, 0), 90), ((0, -1, 0), 180), ((-1, 0, 0), 270)):
+        cam2 = P.eye_camera(cam, (2.0, 3.0, 1.6), look)
+        a.recapture(app.scene, cam2, None)
+        assert P.yaw_of(a) == pytest.approx(yaw, abs=0.2) and P.to_point(a).yaw == P.yaw_of(a)
+    P.update_point(app.history, app.scene, a, P.eye_camera(cam, (2, 3, 1.6), (0, 0, -1)))
+    assert P.yaw_of(a) == 0.0                                                         # straight down: no direction to say
 
 
 def test_order_moves(app):

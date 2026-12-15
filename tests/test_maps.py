@@ -196,3 +196,15 @@ def test_page_script_parses_with_node():
         pytest.skip("no node here")
     js = Path(__file__).resolve().parents[1] / "visita_virtual" / "export" / "templates" / "visor.js"
     assert subprocess.run([node, "--check", str(js)], capture_output=True).returncode == 0
+
+
+def test_the_manifest_carries_the_yaw_and_the_page_uses_it(tmp_path):
+    from visita_virtual.model import Point, Visit
+    visit = Visit(points=[Point("a", "A", "A", yaw=90.0), Point("b", "B", "B")])
+    m = flow.build_manifest(visit, {}, None, "ca", default_title="t")
+    assert m["points"][0]["yaw"] == 90.0 and "yaw" not in m["points"][1]             # nothing to say: nothing written
+    bad = flow.build_manifest(visit, {}, None, "ca", default_title="t")
+    bad["points"][0]["yaw"] = "x"
+    assert "not_number" in codes(validate_manifest(bad))
+    js = (Path(__file__).resolve().parents[1] / "visita_virtual" / "export" / "templates" / "visor.js").read_text(encoding="utf-8")
+    assert 'typeof p.yaw === "number"' in js

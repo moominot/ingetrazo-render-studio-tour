@@ -123,6 +123,8 @@ def validate_manifest(manifest, assets=None) -> list[dict]:
             bad("not_text", f"Point {pid!r}: 'text' must be text.", point=pid, field="text")
         if p.get("floor") is not None and p["floor"] not in floor_ids:
             bad("floor_unknown", f"Point {pid!r}: floor {p['floor']!r} is not in 'floors'.", point=pid, field="floor")
+        if "yaw" in p and not _num(p["yaw"]):
+            bad("not_number", f"Point {pid!r}: 'yaw' must be a number (degrees).", point=pid, field="yaw")
         pm = p.get("map")
         if pm is not None:
             if not (isinstance(pm, (list, tuple)) and len(pm) == 2 and all(_num(c) for c in pm)):

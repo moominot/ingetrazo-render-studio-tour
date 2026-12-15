@@ -46,6 +46,7 @@ class Point:
     links_manual: list = field(default_factory=list)
     links_excluded: list = field(default_factory=list)
     floor: str = ""                       # id of its Floor ("" = no floors)
+    yaw: float = 0.0                      # where its saved camera looks (page convention, degrees)
 
 
 @dataclass
@@ -58,4 +59,5 @@ class Visit:
     points: list = field(default_factory=list)
     floors: list = field(default_factory=list)   # Floor objects; empty = one map (map_scene) for all
     maps: list = field(default_factory=list)     # MapDef objects, floor by floor
-    tags: dict = field(default_factory=dict)   # point id -> [{"yaw","pitch","text"}]
+    tags: dict = field(default_factory=dict)   # point id -> [{"yaw","pitch","text"}]: hand-made, already projected
+    labels: list = field(default_factory=list)  # 3D anchors {"id","pos","normal","text","icon"}: projected on export (labels.py)

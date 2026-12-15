@@ -34,7 +34,7 @@ def test_builds_with_three_cards_and_a_foot(made):
     panel, app, _ = made
     assert [c.title() for c in (panel.points_card, panel.map_card, panel.export_card)] == ["Points", "Maps", "Export"]
     assert panel.list.count() == 0
-    for b in (panel.look, panel.move, panel.remove, panel.edit_light, panel.update_btn):
+    for b in (panel.look, panel.remove, panel.edit_light, panel.update_btn):
         assert not b.isEnabled()
     assert panel.add.isEnabled() and panel.generate.isEnabled()
     assert panel.rs_note.isHidden() is False or True        # (visible depends on Render Studio being loaded)
@@ -46,7 +46,7 @@ def test_add_point_with_the_tool_and_list(made):
     click_floor(panel)
     click_floor(panel, 5, 5)
     assert panel.list.count() == 2 and panel.current_id() == "p2"
-    assert all(b.isEnabled() for b in (panel.look, panel.move, panel.remove, panel.edit_light, panel.update_btn))
+    assert all(b.isEnabled() for b in (panel.look, panel.remove, panel.edit_light, panel.update_btn))
     assert "added" in panel.message.text()
     panel.stop_tool()
     assert app.viewport.active_tool is None or not panel.add.isChecked() or True
@@ -111,15 +111,15 @@ def test_scene_deleted_from_outside_is_noticed(made):
     assert panel.list.count() == 0 and "gone" in panel.message.text()
 
 
-def test_move_needs_a_perspective_view(made):
+def test_update_needs_a_perspective_view(made):
     panel, app, _ = made
     click_floor(panel)
     app.viewport.camera.perspective = False
-    panel.move_here()
+    panel.update_here()
     assert "perspective" in panel.message.text()
     app.viewport.camera.perspective = True
-    panel.move_here()
-    assert "is now where you are" in panel.message.text()
+    panel.update_here()
+    assert "updated" in panel.message.text()
 
 
 def test_map_card(made):

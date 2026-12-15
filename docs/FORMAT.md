@@ -41,6 +41,7 @@ El manifest és un JSON que descriu la visita. `visita_virtual.export.build.buil
 | `id` | text | **sí** | Únic. Clau dels `assets` i dels enllaços. |
 | `name` | text | no (def. `id`) | Nom visible (barra, mapa, fletxes). |
 | `text` | text | no | Text de la vista (panell lateral). |
+| `yaw` | graus | no | Cap on mira el visor en entrar al punt **sense** enllaç (llista, mapa, inici, enllaç directe `#id`): la direcció de la càmera desada del punt (0 = +Y, horari des de dalt). En viatjar per un enllaç mana el `yaw` de l'enllaç. Sense `yaw`, el visor manté l'orientació actual (com abans). `start_yaw` encara mana en el primer punt. |
 | `floor` | id de planta | no | La planta del punt (ha d'existir a `floors`). El `map` del punt és sobre la imatge del mapa d'aquesta planta. |
 | `map` | `[x, y]` | no | Primera versió: posició sobre el mapa de la seva planta (o l'únic `map`), **normalitzada 0..1** (0,0 = cantonada superior esquerra). Sense `map` ni `pos` el punt no surt al mapa però sí a la llista. |
 | `pos` | `{id de mapa: [x, y]}` | no | Amb `maps`: la posició del punt **a cada mapa on surt** (0..1). Un mapa que no hi és nomenat no mostra el punt. |
@@ -49,7 +50,7 @@ El manifest és un JSON que descriu la visita. `visita_virtual.export.build.buil
 
 **Enllaç** `{"to", "yaw", "pitch"?, "dist"?}`: `to` = id existent (no el mateix punt); `yaw`/`pitch` = direcció de l'altre punt vista des d'aquest; `dist` = metres (informatiu). La fletxa es dibuixa uns 8° per sota de la direcció (al terra). En arribar a l'altre punt, la mirada surt orientada com `yaw` (mirant endavant).
 
-**Etiqueta** `{"yaw", "pitch", "text", "icon"?}`: un punt sobre el pano amb text (es veu en passar-hi el ratolí, en tocar-lo o quan és prop del centre). `icon` opcional: `info`, `material`, `door`, `window`, `light`, `plant`, `stairs`, `star`. Per a l'etiqueta d'un material, `icon: "material"` i `text` amb el nom.
+**Etiqueta** `{"yaw", "pitch", "text", "icon"?}`: un punt sobre el pano amb text (es veu en passar-hi el ratolí, en tocar-lo o quan és prop del centre). `icon` opcional: `info`, `material`, `door`, `window`, `light`, `plant`, `stairs`, `star`. Per a l'etiqueta d'un material, `icon: "material"` i `text` amb el nom. El manifest només porta angles: l'extensió desa les etiquetes com a **ancores 3D** (`plugin_data["ingetrazo_visita"]["labels"] = [{id, pos:[x,y,z], normal, text, icon}]`) i les projecta en generar (`labels.project`: yaw/pitch des de l'ull de cada punt que la veu). El camp antic `tags` per punt (`{id de punt: [etiqueta]}`) s'accepta i s'afegeix després de les projectades. Al visor, el text es plega a l'altra banda de la icona prop de la vora i s'adapta a l'amplada (no es talla); en tocar-ne una se'n tanquen les altres, i tocar el pano les tanca totes.
 
 ### Convenció d'angles
 - **yaw** en graus: 0 = +Y del model (el «nord»), creix en sentit horari vist des de dalt (90 = +X). Qualsevol valor; es normalitza.

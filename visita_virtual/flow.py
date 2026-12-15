@@ -76,6 +76,10 @@ class Deps:
         return self._get("compute_links", "links", "compute_links")
 
     @property
+    def project_labels(self):
+        return self._get("project_labels", "labels", "project")
+
+    @property
     def render_map(self):
         return self._get("render_map", "mapa", "render_map")
 
@@ -96,12 +100,14 @@ def safe_file_name(name: str, default: str = "visita") -> str:
     return (stem or default) + ".html"
 
 
-def build_manifest(visit, links: dict, map_pos: dict | None, lang: str, default_title: str = "", drawn=None) -> dict:
+def build_manifest(visit, links: dict, map_pos: dict | None, lang: str, default_title: str = "", drawn=None, tags=None) -> dict:
     """The ``manifest`` that ``export.build.build_html`` takes (docs/FORMAT.md).
 
     ``map_pos``: ``{map id: {point id: (x, y)}}``, the maps that were drawn. A visit without floors and with one map keeps the
     first version's shape (``map``, ``points[].map``, asset ``__map``); any other gets ``maps`` and ``points[].pos`` (asset
-    ``__map:<id>``). ``drawn``: the :class:`MapDef` of those maps (name, floor); a bare id is named after itself."""
+    ``__map:<id>``). ``drawn``: the :class:`MapDef` of those maps (name, floor); a bare id is named after itself.
+    ``tags``: ``{point id: [tag]}`` (the labels projected, plus the hand-made ones); by default ``visit.tags``."""
+    tags = visit.tags if tags is None else tags
     map_pos = {k: v for k, v in (map_pos or {}).items() if v}
     by_id = {m.id: m for m in (drawn or ())}
     legacy = not visit.floors and len(map_pos) == 1
@@ -111,7 +117,9 @@ def build_manifest(visit, links: dict, map_pos: dict | None, lang: str, default_
         item = {"id": p.id, "name": p.name, "text": p.text,
                 "links": [{"to": k.to, "yaw": round(float(k.yaw), 2), "pitch": round(float(k.pitch), 2),
                            "dist": round(float(k.dist), 2)} for k in links.get(p.id, [])],
-                "tags": list((visit.tags or {}).get(p.id, []))}
+                "tags": list((tags or {}).get(p.id, []))}
+        if getattr(p, "yaw", 0.0):
+            item["yaw"] = round(float(p.yaw), 1)               # where the page looks when it enters the point on its own
         if p.floor in floors:
             item["floor"] = p.floor
         here = {mid: [round(float(pos[p.id][0]), 4), round(float(pos[p.id][1]), 4)]
@@ -196,6 +204,17 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
         if n > 1 and islands:
             result.warnings.append(("Not linked to the rest: {names}", {"names": ", ".join(islands)}))
 
+    # labels: the 3D anchors, as angles from each point that sees them
+    tags = dict(visit.tags or {})
+    anchors = list(getattr(visit, "labels", None) or [])
+    if anchors:
+        say(STAGES[0][1] + 0.1 * (STAGES[1][1] - STAGES[0][1]), "Placing the labels…")
+        from . import labels as L
+        projected, seen = deps.project_labels(visit.points, anchors, getattr(app, "scene", None))
+        tags = L.merge_manual(projected, tags)
+        result.warnings += L.warnings_for(anchors, seen)
+        check()
+
     # maps (every map scene, with the points it shows): 0.70 .. 0.95
     map_pos, assets, made = {}, {p.id: Path(panos[p.id]) for p in visit.points}, []
     jobs_map = [m for m in _maps_to_draw(visit) if any(i in {p.id for p in visit.points} for i in m.point_ids)]
@@ -219,7 +238,7 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
     # the page: 0.95 .. 1
     say(STAGES[2][1], "Writing the page…")
     out_path = out_dir / safe_file_name(opts.file_name)
-    manifest = build_manifest(visit, links, map_pos, opts.lang, default_title=out_path.stem, drawn=made)
+    manifest = build_manifest(visit, links, map_pos, opts.lang, default_title=out_path.stem, drawn=made, tags=tags)
     result.html = Path(deps.build_html(manifest, assets, out_path, theme=opts.theme, css_extra=opts.css_extra,
                                        image_format="jpeg", quality=opts.quality, mode=opts.mode))
     say(1.0, "Done.")

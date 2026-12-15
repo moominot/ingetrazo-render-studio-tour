@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFileDia
 from . import flow, icons, points as P, wheel_guard
 from .settings import SIZES, Settings
 from .texts import tr
+from .labels_panel import LabelsCard
 from .tool import AddPointTool
 from .ui import Card, CentredButton, flat_style
 
@@ -151,6 +152,8 @@ class VisitPanel(QWidget):
         lay.setContentsMargins(6, 8, 6, 6)
         lay.setSpacing(6)
         self._build_points(lay)
+        self.labels = LabelsCard(self)          # the labels: the tool, the list, the marks (labels_panel.py)
+        lay.addWidget(self.labels.card)
         self._build_floors(lay)
         self._build_map(lay)
         self._build_export(lay)
@@ -265,15 +268,10 @@ class VisitPanel(QWidget):
         grid.setSpacing(4)
         self.look = _button(tr("Look from here"), "look", tr("The 3D view goes to the eye of this point."))
         self.look.clicked.connect(lambda _c=False: self.look_from_here())
-        self.move = _button(tr("Move point here"), "move", tr(
-            "The point takes the 3D view as it is now: where you stand, where you look, the layers, the style "
-            "and Render Studio's settings."))
-        self.move.clicked.connect(lambda _c=False: self.move_here())
         self.remove = _button(tr("Remove"), "remove", tr("Delete the point and its scene (Undo brings it back)."))
         self.remove.clicked.connect(lambda _c=False: self.remove_point())
         grid.addWidget(self.look, 0, 0)
         grid.addWidget(self.remove, 0, 1)
-        grid.addWidget(self.move, 1, 0, 1, 2)
         box.addLayout(grid)
         self.rs_note = _caption(tr("Render Studio is not here: the points are made without its settings (sky, "
                                    "light, looks)."), grey=True)
@@ -441,7 +439,7 @@ class VisitPanel(QWidget):
             "Update point."))
         self.edit_light.clicked.connect(lambda _c=False: self.edit_light_here())
         self.update_btn = _button(tr("Update point"), "update", tr(
-            "Like «Update scene» in the Scenes tab, but the point keeps its eye and stays a 360° panorama: it takes the layers, style, shadows and Render Studio settings as they are now."))
+            "The point takes the 3D view as it is now, like «Update scene» in the Scenes tab: where you stand and look (the eye and the direction), the layers, style, shadows and Render Studio settings. It stays a 360° panorama."))
         self.update_btn.clicked.connect(lambda _c=False: self.update_here())
         self.add = _button(tr("Add point"), "add_point", tr("Click the floor of the model to put a point."),
                            checkable=True, height=42, icon=22)
@@ -519,6 +517,7 @@ class VisitPanel(QWidget):
             self._rows = rows
             self._warn_lost(views)
             self._load_editors()
+            self.labels.refresh()
             self._refresh_floors(scene)
             self._refresh_map(scene)
             self._refresh_export(scene)
@@ -723,7 +722,7 @@ class VisitPanel(QWidget):
         busy = self._worker is not None
         self.scroll.setEnabled(not busy)
         has = self._current_view() is not None and not busy
-        for b in (self.look, self.move, self.remove, self.edit_light, self.update_btn):
+        for b in (self.look, self.remove, self.edit_light, self.update_btn):
             b.setEnabled(has)
         view = self._current_view()
         same = [P.data_of(v).get("id") for v in P.point_views(self.scene) if view is not None and P.floor_of(v) == P.floor_of(view)]
@@ -731,6 +730,7 @@ class VisitPanel(QWidget):
         self.up_btn.setEnabled(has and at > 0)
         self.down_btn.setEnabled(has and 0 <= at < len(same) - 1)
         self.add.setEnabled(not busy)
+        self.labels.enable()
         self.map_make.setEnabled(not busy)
         has_map = self._current_map() is not None and not busy
         self.map_show.setEnabled(has_map)
@@ -805,7 +805,7 @@ class VisitPanel(QWidget):
             self._show_scene(view)
             self.say(tr("You are at the eye of «{name}».", name=P.data_of(view).get("nom") or view.name))
 
-    def move_here(self) -> None:
+    def update_here(self) -> None:
         view = self._current_view()
         cam = self.app.viewport.camera
         if view is None:
@@ -815,16 +815,9 @@ class VisitPanel(QWidget):
                      warn=True)
             return
         self._studio_panel()
-        if P.move_point(self.history, self.scene, view, cam):
+        if P.update_point(self.history, self.scene, view, cam):
             self._done()
-            self.say(tr("«{name}» is now where you are.", name=P.data_of(view).get("nom") or view.name))
-
-    def update_here(self) -> None:
-        view = self._current_view()
-        self._studio_panel()
-        if view is not None and P.update_point(self.history, self.scene, view, self.app.viewport.camera):
-            self._done()
-            self.say(tr("Settings of «{name}» kept.", name=P.data_of(view).get("nom") or view.name))
+            self.say(tr("«{name}» updated: where you stand and look, layers, style and light.", name=P.data_of(view).get("nom") or view.name))
 
     def remove_point(self) -> None:
         view = self._current_view()
@@ -1044,6 +1037,7 @@ class VisitPanel(QWidget):
     def _flush(self) -> None:
         """Whatever is half typed goes into the document before it is read."""
         self._commit_point()
+        self.labels.flush()
         self._commit_visit("title", self.title_edit.text())
         self._commit_visit("subtitle", self.subtitle_edit.text())
         self._commit_visit("info", self.info_edit.toPlainText())

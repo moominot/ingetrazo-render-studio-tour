@@ -272,6 +272,78 @@ def _link_never(p, ink):                      # two points, no line, a bar acros
     p.restore()
 
 
+def _label(p, ink):                           # a tag with a hole (a label)
+    path = QPainterPath()
+    path.moveTo(6, 8)
+    path.lineTo(24, 8)
+    path.lineTo(42, 26)
+    path.lineTo(26, 42)
+    path.lineTo(6, 22)
+    path.closeSubpath()
+    _fill(p, path, 70)
+    p.drawPath(path)
+    _dot(p, 15, 17, 3.0)
+
+
+def _add_label(p, ink):                       # a label with a plus
+    _label(p, ink)
+    p.save()
+    p.setPen(_pen(_accent(), 4.0))
+    _line(p, (34, 36), (44, 36))
+    _line(p, (39, 31), (39, 41))
+    p.restore()
+
+
+def _t_info(p, ink):                          # «i» in a circle
+    p.drawEllipse(QPointF(24, 24), 17, 17)
+    _dot(p, 24, 15, 2.6)
+    _line(p, (24, 22), (24, 33))
+
+
+def _t_material(p, ink):                      # a swatch: a square with a diagonal hatch
+    _box(p, 8, 8, 32, 32, 60)
+    _line(p, (8, 28), (28, 8))
+    _line(p, (16, 40), (40, 16))
+
+
+def _t_door(p, ink):                          # a door with its handle
+    _box(p, 12, 6, 24, 36, 60)
+    _dot(p, 31, 25, 2.2)
+    _line(p, (6, 42), (42, 42))
+
+
+def _t_window(p, ink):                        # a window with its bars
+    _box(p, 8, 8, 32, 32, 40)
+    _line(p, (24, 8), (24, 40))
+    _line(p, (8, 24), (40, 24))
+
+
+def _t_light(p, ink):                         # a bulb
+    p.drawEllipse(QPointF(24, 19), 11, 11)
+    _line(p, (19, 33), (29, 33))
+    _line(p, (20, 38), (28, 38))
+    _line(p, (24, 5), (24, 2))
+
+
+def _t_plant(p, ink):                         # a stem with two leaves
+    _line(p, (24, 42), (24, 18))
+    _poly(p, [(24, 28), (10, 24), (12, 12), (24, 22)], 70)
+    _poly(p, [(24, 22), (36, 8), (40, 20), (24, 28)], 70)
+
+
+def _t_stairs(p, ink):                        # steps
+    _poly(p, [(6, 42), (6, 32), (16, 32), (16, 22), (26, 22), (26, 12), (42, 12), (42, 42)], 60)
+
+
+def _t_star(p, ink):                          # a star
+    pts = []
+    for k in range(10):
+        r = 18 if k % 2 == 0 else 8
+        a = -math.pi / 2 + k * math.pi / 5
+        pts.append((24 + r * math.cos(a), 25 + r * math.sin(a)))
+    _poly(p, pts, 70)
+
+
 _DRAW = {
     "up": _up, "down": _down, "link_auto": _link_auto, "link_always": _link_always, "link_never": _link_never,
     "visit": _visit, "points": _points, "map": _map, "export": _export,
@@ -279,6 +351,9 @@ _DRAW = {
     "remove": _remove, "light": _light, "update": _update,
     "generate": _generate, "cancel": _cancel, "open_file": _open_file,
     "make_map": _make_map, "floor": _floor,
+    "label": _label, "add_label": _add_label,
+    "tag_info": _t_info, "tag_material": _t_material, "tag_door": _t_door, "tag_window": _t_window,
+    "tag_light": _t_light, "tag_plant": _t_plant, "tag_stairs": _t_stairs, "tag_star": _t_star,
 }
 
 

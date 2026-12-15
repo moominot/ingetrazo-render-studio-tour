@@ -135,7 +135,8 @@ def to_point(view) -> Point:
     return Point(id=str(d.get("id") or view.name), name=str(d.get("nom") or view.name),
                  scene_name=view.name, eye=eye_of(view), text=str(d.get("text") or ""),
                  links_manual=list(d.get("enllacos_manuals") or []),
-                 links_excluded=list(d.get("enllacos_exclosos") or []), floor=floor_of(view))
+                 links_excluded=list(d.get("enllacos_exclosos") or []), floor=floor_of(view),
+                 yaw=yaw_of(view))
 
 
 def points(scene) -> list:
@@ -143,12 +144,13 @@ def points(scene) -> list:
 
 
 def to_visit(scene) -> Visit:
+    from . import labels as L
     d = visit_data(scene)
     mv = map_view(scene)
     return Visit(title=str(d.get("title", "")), subtitle=str(d.get("subtitle", "")),
                  info=str(d.get("info", "")), theme=str(d.get("theme", "clar")),
                  map_scene=mv.name if mv is not None else "", points=points(scene), floors=floors(scene),
-                 maps=maps(scene), tags=dict(d.get("tags") or {}))
+                 maps=maps(scene), tags=dict(d.get("tags") or {}), labels=L.labels(scene))
 
 
 def has_render_studio(view) -> bool:
@@ -342,9 +344,9 @@ def add_point(history, scene, camera, base, look_at=None, alt=DEFAULT_EYE, name=
     return made[0] if run(history, mutate) and made else None
 
 
-def move_point(history, scene, view, camera, style=None) -> bool:
-    """The scene takes the live view as its own (its eye, layers, style and
-    Render Studio settings) and stays a 360° point."""
+def update_point(history, scene, view, camera, style=None) -> bool:
+    """The scene takes the live view as its own, like the core's «Update scene»: where you stand and look, the layers, style,
+    shadows and Render Studio settings. It stays a 360° point."""
     def mutate(sc):
         cam = eye_camera(camera, tuple(camera.eye().toTuple()), tuple(camera.forward().toTuple()))
         view.recapture(sc, cam, style)
@@ -352,15 +354,14 @@ def move_point(history, scene, view, camera, style=None) -> bool:
     return run(history, mutate)
 
 
-def update_point(history, scene, view, camera, style=None) -> bool:
-    """The scene keeps its eye and takes the live settings (layers, style,
-    shadows, Render Studio)."""
-    def mutate(sc):
-        keep = view.camera_state()
-        view.recapture(sc, camera, style)
-        view.set_camera_state(keep)
-        force_360(view)
-    return run(history, mutate)
+def yaw_of(view) -> float:
+    """Where the saved camera looks, in the page's convention: degrees, 0 = +Y of the model, clockwise seen from above
+    (0 when it looks straight down or up)."""
+    cp = math.cos(view.pitch)
+    fx, fy = -cp * math.cos(view.yaw), -cp * math.sin(view.yaw)
+    if math.hypot(fx, fy) < 0.15:
+        return 0.0
+    return round(math.degrees(math.atan2(fx, fy)) % 360.0, 1) % 360.0
 
 
 def set_point(history, scene, view, name=None, text=None, links_manual=None, links_excluded=None) -> bool:

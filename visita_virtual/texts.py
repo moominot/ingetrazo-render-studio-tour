@@ -113,9 +113,12 @@ _TABLE = {
     "Show the points in the 3D view (they hide by themselves when this tab is not the one in front).": (
         "Mostra els punts al 3D (s'amaguen sols quan aquesta pestanya no és la visible).",
         "Muestra los puntos en el 3D (se ocultan solos cuando esta pestaña no es la visible)."),
-    "Like «Update scene» in the Scenes tab, but the point keeps its eye and stays a 360° panorama: it takes the layers, style, shadows and Render Studio settings as they are now.": (
-        "Com «Actualitza l'escena» de la pestanya Escenes, però el punt conserva l'ull i continua sent un panorama 360°: agafa les capes, l'estil, les ombres i els ajustos de Render Studio tal com són ara.",
-        "Como «Actualizar escena» de la pestaña Escenas, pero el punto conserva el ojo y sigue siendo un panorama 360°: coge las capas, el estilo, las sombras y los ajustes de Render Studio tal como están ahora."),
+    "The point takes the 3D view as it is now, like «Update scene» in the Scenes tab: where you stand and look (the eye and the direction), the layers, style, shadows and Render Studio settings. It stays a 360° panorama.": (
+        "El punt agafa la vista 3D tal com és ara, com «Actualitza l'escena» de la pestanya Escenes: on ets i cap on mires (l'ull i la direcció), les capes, l'estil, les ombres i els ajustos de Render Studio. Continua sent un panorama 360°.",
+        "El punto coge la vista 3D tal como está ahora, como «Actualizar escena» de la pestaña Escenas: dónde estás y hacia dónde miras (el ojo y la dirección), las capas, el estilo, las sombras y los ajustes de Render Studio. Sigue siendo un panorama 360°."),
+    "«{name}» updated: where you stand and look, layers, style and light.": (
+        "«{name}» actualitzat: on ets i cap on mires, capes, estil i llum.",
+        "«{name}» actualizado: dónde estás y hacia dónde miras, capas, estilo y luz."),
     "Keep the settings as they are now (Render Studio, layers, style) in the point, where it stands.": (
         "Desa a l'escena del punt els ajustos tal com són ara (Render Studio, capes, estil), sense moure'l.",
         "Guarda en la escena del punto los ajustes tal como están ahora (Render Studio, capas, estilo), sin "
@@ -257,6 +260,38 @@ _TABLE = {
     'Cancel the visit? It has been working for {time}. What was already rendered is kept for next time.': ("Cancel·lar la visita? Fa {time} que treballa. El que ja s'ha renderitzat es guarda per a la propera vegada.", '¿Cancelar la visita? Lleva {time} trabajando. Lo que ya se ha renderizado se guarda para la próxima vez.'),
     'It goes on if you hide this window. Do not edit the model meanwhile: it is being exported.': ("Continua si amagues aquesta finestra. No toquis el model mentrestant: s'està exportant.", 'Continúa si ocultas esta ventana. No toques el modelo mientras tanto: se está exportando.'),
     'The map {name} could not be drawn: {error}': ("No s'ha pogut dibuixar el mapa {name}: {error}", 'No se ha podido dibujar el mapa {name}: {error}'),
+    # labels
+    'Labels': ('Etiquetes', 'Etiquetas'),
+    'Add label': ('Afegeix etiqueta', 'Añade etiqueta'),
+    'Add a label to the model: click what you want to tell about.': ('Afegeix una etiqueta al model: clica allò de què vols parlar.', 'Añade una etiqueta al modelo: pulsa aquello de lo que quieres hablar.'),
+    'Click the model where you want to say something: a material, a door, an explanation. It is placed in the model, so it shows in every panorama that sees it.': ('Clica el model allà on vulguis dir alguna cosa: un material, una porta, una explicació. Queda al model, així que surt a tots els panorames que la veuen.', 'Pulsa el modelo donde quieras decir algo: un material, una puerta, una explicación. Queda en el modelo, así que sale en todos los panoramas que la ven.'),
+    'The labels of the visit. The number is how many points see it.': ('Les etiquetes de la visita. El número és quants punts la veuen.', 'Las etiquetas de la visita. El número es cuántos puntos la ven.'),
+    'What it says': ('Què diu', 'Qué dice'),
+    'Text': ('Text', 'Texto'),
+    'Icon': ('Icona', 'Icono'),
+    'Information': ('Informació', 'Información'),
+    'Material': ('Material', 'Material'),
+    'Door': ('Porta', 'Puerta'),
+    'Window': ('Finestra', 'Ventana'),
+    'Lamp': ('Llum', 'Lámpara'),
+    'Plant': ('Planta', 'Planta'),
+    'Stairs': ('Escala', 'Escalera'),
+    'Highlight': ('Destacat', 'Destacado'),
+    'Show': ('Mostra', 'Muestra'),
+    'The 3D view goes to the label.': ("La vista 3D va a l'etiqueta.", 'La vista 3D va a la etiqueta.'),
+    'Delete the label (Undo brings it back).': ("Esborra l'etiqueta (Desfés la recupera).", 'Borra la etiqueta (Deshacer la recupera).'),
+    '(no text)': ('(sense text)', '(sin texto)'),
+    'Not seen from any point: it will not appear in the visit. Move it, or add a point that sees it.': ('No es veu des de cap punt: no sortirà a la visita. Mou-la o afegeix un punt que la vegi.', 'No se ve desde ningún punto: no saldrá en la visita. Muévela o añade un punto que la vea.'),
+    'Seen from {n} of {total} points.': ('Es veu des de {n} de {total} punts.', 'Se ve desde {n} de {total} puntos.'),
+    'The view is on the label «{name}».': ("La vista és a l'etiqueta «{name}».", 'La vista está en la etiqueta «{name}».'),
+    'Label removed.': ('Etiqueta esborrada.', 'Etiqueta borrada.'),
+    'Click on the model: there is nothing there to put a label on.': ('Clica sobre el model: allà no hi ha res on posar una etiqueta.', 'Pulsa sobre el modelo: ahí no hay nada donde poner una etiqueta.'),
+    'The label could not be made.': ("No s'ha pogut fer l'etiqueta.", 'No se ha podido hacer la etiqueta.'),
+    'Label «{name}» added.': ('Etiqueta «{name}» afegida.', 'Etiqueta «{name}» añadida.'),
+    'Label added: write what it says.': ('Etiqueta afegida: escriu què diu.', 'Etiqueta añadida: escribe qué dice.'),
+    'Click the model to put a label · Esc = done': ('Clica el model per posar una etiqueta · Esc = acabat', 'Pulsa el modelo para poner una etiqueta · Esc = hecho'),
+    'Placing the labels…': ('Col·locant les etiquetes…', 'Colocando las etiquetas…'),
+    'The label «{name}» is not seen from any point: it does not appear in the visit.': ("L'etiqueta «{name}» no es veu des de cap punt: no surt a la visita.", 'La etiqueta «{name}» no se ve desde ningún punto: no sale en la visita.'),
 }
 
 

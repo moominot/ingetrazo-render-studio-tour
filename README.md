@@ -24,7 +24,7 @@ Un sol fitxer (imatges incrustades) amb visor 360 propi, sense dependències ni 
 - Temps (CPU, casa petita): 1024 ≈ 8 s per punt; 2048 ≈ 9 s; 4096 ≈ 22–35 s. En un model gran l'exportació del model a Blender és el coll d'ampolla.
 - Cal **Blender** (el que fa servir Render Studio) i Render Studio instal·lat; sense Render Studio els panorames surten amb llum de dia per defecte.
 - Enllaços des d'un punt: clica la fila (Automàtic → Sempre → Mai). L'indicador d'«Automàtic» és la distància entre ulls, no la visibilitat (que es calcula en generar).
-- Pendent: etiquetes 3D des del tauler.
+- **Etiquetes:** targeta «Etiquetes» del tauler. «Afegeix etiqueta» i clica el model: si la cara té material, el text és el seu nom (icona *material*); si no, escriu-lo (icona *info*). L'etiqueta és un lloc del model, no del pano: en generar es projecta sobre cada punt des d'on es veu (raig contra la geometria, fins a 15 m i a més de 0,4 m). La llista diu des de quants punts es veu; una etiqueta que no es veu des de cap punt surt en taronja i en generar dona un avís.
 
 ## Proves
 

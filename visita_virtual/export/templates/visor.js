@@ -160,13 +160,14 @@
     if (vr) gaze(b); else place(b);
   }
   function place(b) {                                  /* screen position of links and tags */
-    var w = cv.clientWidth, h = cv.clientHeight, th = Math.tan(st.fov * D2R / 2), asp = w / h;
+    var w = cv.clientWidth, h = cv.clientHeight, th = Math.tan(st.fov * D2R / 2), asp = w / h, tw = Math.min(240, w * .42);
+    overlay.style.setProperty("--tw", tw + "px");      /* the width a tag's text may take: it must fit beside its icon */
     marks.forEach(function (m) {
       var d = dir(m.yaw, m.pitch), z = dot(d, b.f);
       if (z <= 0.05) { m.el.style.display = "none"; return; }
       var sx = asp >= 1 ? th : th * asp, x = dot(d, b.r) / z / sx, y = dot(d, b.u) / z / (sx / asp);
       m.el.style.display = ""; m.el.style.left = ((x + 1) / 2 * w) + "px"; m.el.style.top = ((1 - y) / 2 * h) + "px";
-      if (m.el.classList.contains("tag")) m.el.classList.toggle("near", Math.abs(x) < .3 && Math.abs(y) < .3);
+      if (m.el.classList.contains("tag")) { m.el.classList.toggle("near", Math.abs(x) < .3 && Math.abs(y) < .3); m.el.classList.toggle("flip", (x + 1) / 2 * w + tw + 24 > w); }   /* the text goes to the other side near the right edge */
     });
   }
   /* Cardboard: the link looked at for 1.4 s (or a tap) is followed */
@@ -199,7 +200,9 @@
     vel = [vel[0] * .92, vel[1] * .92]; if (Math.abs(vel[0]) < .02 && Math.abs(vel[1]) < .02) vel = [0, 0];
     clampv(); dirty = true;
   }
+  function closeTags() { overlay.querySelectorAll(".tag.open").forEach(function (t) { t.classList.remove("open"); }); }
   cv.addEventListener("pointerdown", function (e) {
+    closeTags();                                       /* a tap on the picture closes the open text */
     ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; try { cv.setPointerCapture(e.pointerId); } catch (x) {}
     vel = [0, 0]; pinchD = 0; lastT = performance.now(); cv.classList.add("grab"); cv.focus();
   });
@@ -255,6 +258,7 @@
       });
     }
     function finish() {
+      if (arrivalYaw === undefined && typeof p.yaw === "number") arrivalYaw = p.yaw;   /* entered on its own (list, map, start): look where the point was saved looking */
       st.cur = id; if (arrivalYaw !== undefined) { st.yaw = arrivalYaw; st.pitch = 0; if (gy.on && gy.ev) gy.off = arrivalYaw - gyroYaw(); }
       overlay.innerHTML = ""; marks = [];
       (p.links || []).forEach(function (l) {
@@ -263,7 +267,7 @@
       });
       (p.tags || []).forEach(function (g) {
         var ic = g.icon && ICONS[g.icon] ? "<svg viewBox='0 0 24 24'><path fill-rule='evenodd' d='" + ICONS[g.icon] + "'/></svg>" : "";
-        mk("tag", "<i>" + ic + "</i><span>" + esc(g.text || "") + "</span>", g.yaw, g.pitch, function (el) { el.classList.toggle("open"); }, g.text || "");
+        mk("tag", "<i>" + ic + "</i><span>" + esc(g.text || "") + "</span>", g.yaw, g.pitch, function (el) { var was = el.classList.contains("open"); closeTags(); if (!was) el.classList.add("open"); }, g.text || "");
       });
       $("pname").textContent = p.name; $("ptext").textContent = p.text || "";
       document.title = T.title + " · " + p.name;
@@ -437,6 +441,6 @@
   window.TOURTEST = { gyroOn: gyroOn, vrOn: vrOn, vrOff: vrOff, onOri: onOri, gy: gy, show: show };
   var hash = ""; try { hash = decodeURIComponent(location.hash.slice(1)); } catch (x) {}
   var startId = byId[hash] ? hash : (byId[T.start] ? T.start : T.points[0].id);
-  show(startId, byId[hash] || !T.start_yaw ? 0 : T.start_yaw, true);
+  show(startId, byId[hash] || !T.start_yaw ? undefined : T.start_yaw, true);
   loop();
 })();

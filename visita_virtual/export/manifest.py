@@ -69,6 +69,24 @@ def validate_manifest(manifest, assets=None) -> list[dict]:
     if "map" in manifest and not isinstance(map_cfg, (dict, bool, type(None))):
         bad("map_invalid", "'map' must be {\"image\": true} (or omitted).", field="map")
 
+    floors = manifest.get("floors")
+    floor_ids = []
+    if floors is not None:
+        if not isinstance(floors, list):
+            bad("floors_invalid", "'floors' must be a list of {\"id\", \"name\"}.", field="floors")
+        else:
+            for n, f in enumerate(floors):
+                if not isinstance(f, dict) or not isinstance(f.get("id"), str) or not f["id"].strip():
+                    bad("floors_invalid", f"floors[{n}] must be an object with a text 'id'.", field=f"floors[{n}]")
+                elif f["id"] in floor_ids:
+                    bad("floor_duplicate", f"Duplicate floor id {f['id']!r}.", field=f"floors[{n}]")
+                else:
+                    floor_ids.append(f["id"])
+                    if not isinstance(f.get("name", f["id"]), str):
+                        bad("not_text", f"floors[{n}]: 'name' must be text.", field=f"floors[{n}]")
+                    if "north" in f and not _num(f["north"]):
+                        bad("not_number", f"floors[{n}]: 'north' must be a number (degrees).", field=f"floors[{n}]")
+
     start = manifest.get("start")
     if start is not None and start not in seen:
         bad("start_unknown", f"'start' points to {start!r}, which is not a point id.", field="start")
@@ -83,6 +101,8 @@ def validate_manifest(manifest, assets=None) -> list[dict]:
             bad("not_text", f"Point {pid!r}: 'name' must be text.", point=pid, field="name")
         if not isinstance(p.get("text", ""), str):
             bad("not_text", f"Point {pid!r}: 'text' must be text.", point=pid, field="text")
+        if p.get("floor") is not None and p["floor"] not in floor_ids:
+            bad("floor_unknown", f"Point {pid!r}: floor {p['floor']!r} is not in 'floors'.", point=pid, field="floor")
         pm = p.get("map")
         if pm is not None:
             if not (isinstance(pm, (list, tuple)) and len(pm) == 2 and all(_num(c) for c in pm)):
@@ -123,6 +143,12 @@ def validate_manifest(manifest, assets=None) -> list[dict]:
                 bad("image_missing", f"Point {pid!r} has no image in 'assets'.", point=pid)
             elif not Path(a).is_file():
                 bad("image_file", f"Image of point {pid!r} not found: {a}", point=pid)
+        for fid in floor_ids:
+            a = assets.get("__map:" + fid)
+            if a is None:
+                bad("map_image_missing", f"Floor {fid!r} has no \"__map:{fid}\" image in 'assets'.", field="floors")
+            elif not Path(a).is_file():
+                bad("map_image_file", f"Map image of floor {fid!r} not found: {a}", field="floors")
         if has_map:
             a = assets.get("__map")
             if a is None:

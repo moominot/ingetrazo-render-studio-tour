@@ -89,8 +89,11 @@ def safe_file_name(name: str, default: str = "visita") -> str:
     return (stem or default) + ".html"
 
 
-def build_manifest(visit, links: dict, map_pos: dict | None, lang: str, default_title: str = "") -> dict:
-    """The ``manifest`` that ``export.build.build_html`` takes (docs/FORMAT.md)."""
+def build_manifest(visit, links: dict, map_pos: dict | None, lang: str, default_title: str = "",
+                   floor_maps=None) -> dict:
+    """The ``manifest`` that ``export.build.build_html`` takes (docs/FORMAT.md). ``floor_maps``: the ids of the floors whose map
+    was drawn (they go in ``floors``; a point of any other floor goes without one)."""
+    drawn = {f.id: f for f in visit.floors if f.id in (floor_maps or ())}
     pts = []
     for p in visit.points:
         item = {"id": p.id, "name": p.name, "text": p.text,
@@ -100,12 +103,16 @@ def build_manifest(visit, links: dict, map_pos: dict | None, lang: str, default_
         if map_pos and p.id in map_pos:
             x, y = map_pos[p.id]
             item["map"] = [round(float(x), 4), round(float(y), 4)]
+        if p.floor and p.floor in drawn:
+            item["floor"] = p.floor
         pts.append(item)
     manifest = {"title": visit.title.strip() or default_title or "Virtual visit",     # the page needs a title
                 "subtitle": visit.subtitle, "info": visit.info,
                 "lang": lang if lang in ("ca", "es", "en") else "en", "points": pts}
-    if map_pos:                                       # «map» asks for the «__map» image: only with a map
-        manifest["map"] = {"image": True, "north": 0}
+    if drawn:
+        manifest["floors"] = [{"id": f.id, "name": f.name, "north": 0} for f in drawn.values()]
+    if map_pos and (not visit.floors or "" in (floor_maps or ())):
+        manifest["map"] = {"image": True, "north": 0}          # «map» asks for the «__map» image: only with a map
     return manifest
 
 
@@ -129,7 +136,6 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
     work.mkdir(exist_ok=True)
     result = Result()
     n = len(visit.points)
-    has_map = bool(visit.map_scene)
 
     # panoramas: 0 .. 0.80 of the bar
     say(0.0, "Rendering panoramas…")
@@ -161,29 +167,41 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
         if n > 1 and islands:
             result.warnings.append(("Not linked to the rest: {names}", {"names": ", ".join(islands)}))
 
-    # map: 0.85 .. 0.93
-    map_pos = None
+    # maps (one per floor; or the only one): 0.85 .. 0.93
+    map_pos = {}
     assets = {p.id: Path(panos[p.id]) for p in visit.points}
-    if has_map:
-        say(0.85, "Drawing the map…")
-        map_path = work / "mapa.jpg"
+    drawn = []
+    jobs_map = [("", visit.map_scene, [p for p in visit.points if not p.floor or not _known(visit, p.floor)], "mapa.jpg", "__map")]
+    jobs_map += [(f.id, f.map_scene, [p for p in visit.points if p.floor == f.id], f"mapa-{f.id}.jpg", f"__map:{f.id}")
+                 for f in visit.floors]
+    jobs_map = [j for j in jobs_map if j[1] and j[2]]
+    for k, (fid, scene_name, pts, fname, key) in enumerate(jobs_map):
+        say(0.85 + 0.08 * k / len(jobs_map), "Drawing the map…")
+        map_path = work / fname
         try:
-            map_pos = deps.render_map(app, visit.map_scene, visit.points, map_path, width=1600)
-        except Exception as exc:  # noqa: BLE001 - the visit goes on without the map
+            pos = deps.render_map(app, scene_name, pts, map_path, width=1600)
+        except Exception as exc:  # noqa: BLE001 - the visit goes on without this map
             result.warnings.append(("The map could not be drawn: {error}", {"error": str(exc)}))
-            map_pos = None
-        if map_pos:
-            assets["__map"] = map_path
+            pos = None
+        if pos:
+            map_pos.update(pos)
+            assets[key] = map_path
+            drawn.append(fid)
         check()
+    map_pos = map_pos or None
 
     # the page: 0.93 .. 1
     say(0.93, "Writing the page…")
     out_path = out_dir / safe_file_name(opts.file_name)
-    manifest = build_manifest(visit, links, map_pos, opts.lang, default_title=out_path.stem)
+    manifest = build_manifest(visit, links, map_pos, opts.lang, default_title=out_path.stem, floor_maps=drawn)
     result.html = Path(deps.build_html(manifest, assets, out_path, theme=opts.theme, css_extra=opts.css_extra,
                                        image_format="jpeg", quality=opts.quality, mode=opts.mode))
     say(1.0, "Done.")
     return result
+
+
+def _known(visit, floor: str) -> bool:
+    return any(f.id == floor for f in visit.floors)
 
 
 def _unreachable(points, links: dict) -> list:

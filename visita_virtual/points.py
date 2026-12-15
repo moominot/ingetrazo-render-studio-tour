@@ -17,7 +17,7 @@ import math
 
 from core.history import Command
 
-from .model import EXTRAS_KEY, FOLDER, Point, Visit
+from .model import EXTRAS_KEY, FOLDER, Floor, Point, Visit
 from .texts import tr
 
 KEY = EXTRAS_KEY
@@ -63,8 +63,30 @@ def point_views(scene) -> list:
     return sorted(views, key=lambda v: rank.get(data_of(v).get("id"), len(rank)))
 
 
-def map_view(scene):
-    return next((v for v in scene.saved_views if is_map(v)), None)
+def floor_of(view) -> str:
+    """The id of the floor a point or map scene belongs to (``""``: none)."""
+    return str(data_of(view).get("planta") or "")
+
+
+def map_view(scene, floor: str = ""):
+    """The map scene of a floor (``""``: the one of a visit without floors)."""
+    return next((v for v in scene.saved_views if is_map(v) and floor_of(v) == floor), None)
+
+
+def floors(scene) -> list:
+    """The floors of the visit, in order."""
+    out = []
+    for f in visit_data(scene).get("floors", []):
+        if isinstance(f, dict) and f.get("id"):
+            mv = map_view(scene, f["id"])
+            out.append(Floor(id=str(f["id"]), name=str(f.get("name") or f["id"]),
+                             map_scene=mv.name if mv is not None else "", folder=str(f.get("folder") or "")))
+    return out
+
+
+def floor_folder(scene, floor: str) -> str:
+    """The scene folder of a floor (the visit's own folder when there is none)."""
+    return next((f.folder for f in floors(scene) if f.id == floor and f.folder), FOLDER)
 
 
 def to_point(view) -> Point:
@@ -72,7 +94,7 @@ def to_point(view) -> Point:
     return Point(id=str(d.get("id") or view.name), name=str(d.get("nom") or view.name),
                  scene_name=view.name, eye=eye_of(view), text=str(d.get("text") or ""),
                  links_manual=list(d.get("enllacos_manuals") or []),
-                 links_excluded=list(d.get("enllacos_exclosos") or []))
+                 links_excluded=list(d.get("enllacos_exclosos") or []), floor=floor_of(view))
 
 
 def points(scene) -> list:
@@ -84,7 +106,7 @@ def to_visit(scene) -> Visit:
     mv = map_view(scene)
     return Visit(title=str(d.get("title", "")), subtitle=str(d.get("subtitle", "")),
                  info=str(d.get("info", "")), theme=str(d.get("theme", "clar")),
-                 map_scene=mv.name if mv is not None else "", points=points(scene),
+                 map_scene=mv.name if mv is not None else "", points=points(scene), floors=floors(scene),
                  tags=dict(d.get("tags") or {}))
 
 
@@ -99,6 +121,7 @@ def _state(scene) -> dict:
         "views": list(scene.saved_views),
         "dicts": [(v, dict(v.__dict__)) for v in scene.saved_views],
         "folders": list(getattr(scene, "scene_folders", None) or []),
+        "parents": dict(getattr(scene, "scene_folder_parents", None) or {}),
         "data": json.loads(json.dumps(data[KEY])) if KEY in data else None,
         "planes": [(p, p.active) for p in getattr(scene, "section_planes", [])],
     }
@@ -111,6 +134,7 @@ def _restore(scene, st: dict) -> None:
     scene.saved_views[:] = st["views"]
     if hasattr(scene, "scene_folders"):
         scene.scene_folders = list(st["folders"])
+        scene.scene_folder_parents = dict(st["parents"])
     if st["data"] is None:
         scene.plugin_data.pop(KEY, None)
     else:
@@ -246,7 +270,7 @@ def eye_camera(camera, eye, direction):
 
 
 # ---- Making and changing points --------------------------------------------------------
-def add_point(history, scene, camera, base, look_at=None, alt=DEFAULT_EYE, name=None, style=None):
+def add_point(history, scene, camera, base, look_at=None, alt=DEFAULT_EYE, name=None, style=None, floor=""):
     """A new point standing at ``base`` (a point on the floor) with the eye
     ``alt`` above it, looking at ``look_at`` or level along the camera's
     heading. Returns the scene made (``None`` if it failed)."""
@@ -265,8 +289,8 @@ def add_point(history, scene, camera, base, look_at=None, alt=DEFAULT_EYE, name=
         label = name or tr("Point {n}", n=n)
         cam = eye_camera(camera, eye, direction)
         view = SavedView.capture(unique_scene_name(sc, label), sc, cam, style)
-        view.folder = FOLDER
-        _set_extras(view, punt=True, id=pid, nom=label, text="", alt_ull=float(alt), orientacio=0,
+        view.folder = floor_folder(sc, floor)
+        _set_extras(view, punt=True, planta=floor, id=pid, nom=label, text="", alt_ull=float(alt), orientacio=0,
                     enllacos_manuals=[], enllacos_exclosos=[])
         force_360(view)
         sc.saved_views.append(view)
@@ -346,7 +370,7 @@ def set_visit(history, scene, **fields) -> bool:
 
 
 # ---- The map ---------------------------------------------------------------------------
-def make_map(history, scene, camera, eye_z=None, alt=DEFAULT_EYE, style=None, name=None):
+def make_map(history, scene, camera, eye_z=None, alt=DEFAULT_EYE, style=None, name=None, floor=""):
     """A map scene: isometric, parallel, the model cut at eye height by a
     section plane (the model's active one; it is made here and goes with the
     undo). Returns the scene (``None`` if it failed)."""
@@ -366,7 +390,7 @@ def make_map(history, scene, camera, eye_z=None, alt=DEFAULT_EYE, style=None, na
         cam.two_point = False
         if lo is not None:
             cam.fit_box(lo, hi)
-        zs = [eye_of(v)[2] for v in point_views(sc)]
+        zs = [eye_of(v)[2] for v in point_views(sc) if floor_of(v) == floor]
         z = eye_z if eye_z is not None else (sorted(zs)[len(zs) // 2] if zs else ((lo.z() if lo is not None else 0.0) + alt))
         try:
             from core.section import SectionPlane
@@ -378,25 +402,100 @@ def make_map(history, scene, camera, eye_z=None, alt=DEFAULT_EYE, style=None, na
         except Exception:  # noqa: BLE001 - no sections in this IngeTrazo: the map goes without the cut
             pass
         for v in sc.saved_views:
-            if is_map(v):
+            if is_map(v) and floor_of(v) == floor:
                 _set_extras(v, mapa=False)
-        view = SavedView.capture(unique_scene_name(sc, name or tr("Map")), sc, cam, style)
-        view.folder = FOLDER
-        _set_extras(view, mapa=True)
+        label = name or (tr("Map") if not floor else tr("Map {floor}", floor=_floor_name(sc, floor)))
+        view = SavedView.capture(unique_scene_name(sc, label), sc, cam, style)
+        view.folder = floor_folder(sc, floor)
+        _set_extras(view, mapa=True, planta=floor)
         sc.saved_views.append(view)
         _ensure_folder(sc)
-        _put_data(sc, map_scene=view.name)
+        if not floor:
+            _put_data(sc, map_scene=view.name)
         made.append(view)
 
     return made[0] if run(history, mutate) and made else None
 
 
-def choose_map(history, scene, view) -> bool:
-    """An existing scene is the map from now on."""
+def choose_map(history, scene, view, floor="") -> bool:
+    """An existing scene is the map (of the floor) from now on."""
     def mutate(sc):
         for v in sc.saved_views:
-            if is_map(v) and v is not view:
+            if is_map(v) and v is not view and floor_of(v) == floor:
                 _set_extras(v, mapa=False)
-        _set_extras(view, mapa=True)
-        _put_data(sc, map_scene=view.name)
+        _set_extras(view, mapa=True, planta=floor)
+        if not floor:
+            _put_data(sc, map_scene=view.name)
+    return run(history, mutate)
+
+
+# ---- Floors (plantes) -------------------------------------------------------------------
+def _floor_name(scene, floor: str) -> str:
+    return next((f.name for f in floors(scene) if f.id == floor), floor)
+
+
+def _move_to_folder(scene, view, folder: str) -> None:
+    view.folder = folder
+
+
+def add_floor(history, scene, name=None) -> str:
+    """A new floor: a sub-folder of «Visita virtual» that will hold its points and its map scene.
+    Returns its id (``""`` if it failed)."""
+    from core import scene_folders as SF
+    made = []
+
+    def mutate(sc):
+        _ensure_folder(sc)
+        taken = {f.get("id") for f in visit_data(sc).get("floors", []) if isinstance(f, dict)}
+        n = 1
+        while f"f{n}" in taken:
+            n += 1
+        fid = f"f{n}"
+        label = (name or "").strip() or tr("Floor {n}", n=len(taken) + 1)
+        folder = SF.add_folder(sc, label, parent=FOLDER)
+        _put_data(sc, floors=[*visit_data(sc).get("floors", []), {"id": fid, "name": label, "folder": folder}])
+        made.append(fid)
+
+    return made[0] if run(history, mutate) and made else ""
+
+
+def rename_floor(history, scene, floor: str, name: str) -> bool:
+    name = (name or "").strip()
+    if not name:
+        return False
+
+    def mutate(sc):
+        from core import scene_folders as SF
+        items = visit_data(sc).get("floors", [])
+        for f in items:
+            if f.get("id") == floor:
+                f["name"] = name
+                if f.get("folder") and SF.rename_folder(sc, f["folder"], name):
+                    f["folder"] = name
+        _put_data(sc, floors=items)
+    return run(history, mutate)
+
+
+def remove_floor(history, scene, floor: str) -> bool:
+    """The floor goes; its scenes stay, back in the visit's folder and without a floor."""
+    def mutate(sc):
+        keep = []
+        for f in visit_data(sc).get("floors", []):
+            if f.get("id") == floor:
+                continue
+            keep.append(f)
+        for v in sc.saved_views:
+            if floor_of(v) == floor:
+                _set_extras(v, planta="")
+                v.folder = FOLDER
+        _put_data(sc, floors=keep)
+    return run(history, mutate)
+
+
+def set_point_floor(history, scene, view, floor: str) -> bool:
+    """The point goes to a floor (its scene moves to the floor's folder)."""
+    def mutate(sc):
+        _set_extras(view, planta=floor)
+        _move_to_folder(sc, view, floor_folder(sc, floor))
+        _ensure_folder(sc)
     return run(history, mutate)

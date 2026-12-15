@@ -82,6 +82,7 @@ class VisitPanel(QWidget):
         self.deps = deps                       # fakes, in the tests
         self.deferred = deferred               # Generate starts after the click has been drawn (tests: at once)
         self.settings = Settings()
+        self._floor = ""
         self.settings.load()
         self._loading = False
         self._rows: list = []                  # [(id, label)] shown in the list
@@ -105,6 +106,7 @@ class VisitPanel(QWidget):
         lay.setContentsMargins(6, 8, 6, 6)
         lay.setSpacing(6)
         self._build_points(lay)
+        self._build_floors(lay)
         self._build_map(lay)
         self._build_export(lay)
         lay.addStretch(1)
@@ -211,6 +213,36 @@ class VisitPanel(QWidget):
         self.rs_note = _caption(tr("Render Studio is not here: the points are made without its settings (sky, "
                                    "light, looks)."), grey=True)
         box.addWidget(self.rs_note)
+        lay.addWidget(card)
+
+    def _build_floors(self, lay) -> None:
+        card = self.floors_card = Card(tr("Floors"), "floors", icon="floor", kind="column")
+        box = card.body_layout
+        self.floor_combo = _narrow(QComboBox())
+        self.floor_combo.setToolTip(tr(
+            "The floor you work on: the points you add and the map you make go to it. A floor is a folder of scenes "
+            "inside «Visita virtual», with its own map scene; the page gets a tab for each."))
+        self.floor_combo.currentIndexChanged.connect(self._floor_picked)
+        box.addWidget(self.floor_combo)
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(4)
+        self.floor_add = _button(tr("New floor"), "floor", tr("Add a floor to the visit (a folder in the Scenes tab)."))
+        self.floor_add.clicked.connect(lambda _c=False: self.add_floor())
+        self.floor_remove = _button(tr("Remove floor"), "remove", tr(
+            "The floor goes; its scenes stay in «Visita virtual», without a floor."))
+        self.floor_remove.clicked.connect(lambda _c=False: self.remove_floor())
+        grid.addWidget(self.floor_add, 0, 0)
+        grid.addWidget(self.floor_remove, 0, 1)
+        box.addLayout(grid)
+        self.floor_name = QLineEdit()
+        self.floor_name.setPlaceholderText(tr("Floor name"))
+        self.floor_name.editingFinished.connect(self._commit_floor_name)
+        box.addWidget(self.floor_name)
+        self.point_floor = _narrow(QComboBox())
+        self.point_floor.setToolTip(tr("The floor of the selected point."))
+        self.point_floor.activated.connect(self._point_floor_picked)
+        box.addWidget(self.point_floor)
         lay.addWidget(card)
 
     def _build_map(self, lay) -> None:
@@ -325,7 +357,9 @@ class VisitPanel(QWidget):
         try:
             scene = self.scene
             views = P.point_views(scene)
-            rows = [(P.data_of(v).get("id"), f"{n}  {P.data_of(v).get('nom') or v.name}")
+            fl = {f.id: f.name for f in P.floors(scene)}
+            rows = [(P.data_of(v).get("id"),
+                     f"{n}  {P.data_of(v).get('nom') or v.name}" + (f"  · {fl[P.floor_of(v)]}" if P.floor_of(v) in fl else ""))
                     for n, v in enumerate(views, 1)]
             keep = self.current_id()
             if [r[0] for r in rows] == [r[0] for r in self._rows]:
@@ -343,6 +377,7 @@ class VisitPanel(QWidget):
             self._rows = rows
             self._warn_lost(views)
             self._load_editors()
+            self._refresh_floors(scene)
             self._refresh_map(scene)
             self._refresh_export(scene)
             self.rs_note.setVisible(not self._render_studio_here())
@@ -410,8 +445,37 @@ class VisitPanel(QWidget):
         names = [n.strip() for n in self.open_edit.text().split(",") if n.strip()]
         self._commit_visit("open_layers", names or None)
 
+    def _refresh_floors(self, scene) -> None:
+        floors = P.floors(scene)
+        ids = [f.id for f in floors]
+        if self._floor not in ids:
+            self._floor = ids[0] if ids else ""
+        for combo in (self.floor_combo, self.point_floor):
+            combo.blockSignals(True)
+            combo.clear()
+            if not ids:
+                combo.addItem(tr("No floors"), "")
+            elif combo is self.point_floor:
+                combo.addItem(tr("No floor"), "")
+            for f in floors:
+                combo.addItem(f.name, f.id)
+            combo.blockSignals(False)
+        self.floor_combo.blockSignals(True)
+        self.floor_combo.setCurrentIndex(max(0, self.floor_combo.findData(self._floor)))
+        self.floor_combo.blockSignals(False)
+        cur = P.floor_of(self._current_view()) if self._current_view() is not None else ""
+        self.point_floor.blockSignals(True)
+        self.point_floor.setCurrentIndex(max(0, self.point_floor.findData(cur)))
+        self.point_floor.blockSignals(False)
+        self.point_floor.setVisible(bool(ids))
+        self.floor_name.setVisible(bool(ids))
+        self.floor_remove.setVisible(bool(ids))
+        name = next((f.name for f in floors if f.id == self._floor), "")
+        if self.floor_name.text() != name and not self.floor_name.hasFocus():
+            self.floor_name.setText(name)
+
     def _refresh_map(self, scene) -> None:
-        mv = P.map_view(scene)
+        mv = P.map_view(scene, self._floor)
         self.map_label.setText(tr("Map: {name}", name=mv.name) if mv is not None else tr("No map scene yet."))
         self.map_combo.blockSignals(True)
         self.map_combo.clear()
@@ -453,7 +517,7 @@ class VisitPanel(QWidget):
             b.setEnabled(has)
         self.add.setEnabled(not busy)
         self.map_make.setEnabled(not busy)
-        self.map_show.setEnabled(P.map_view(self.scene) is not None and not busy)
+        self.map_show.setEnabled(P.map_view(self.scene, self._floor) is not None and not busy)
         self.generate.setEnabled(True)
         self.generate.setText(tr("Cancel") if busy else tr("Generate"))
         self.generate.setIcon(icons.icon("cancel" if busy else "generate"))
@@ -474,6 +538,12 @@ class VisitPanel(QWidget):
     # ---- the list --------------------------------------------------------------------------
     def _selected(self, _row) -> None:
         if self._loading:
+            return
+        view = self._current_view()
+        floor = P.floor_of(view) if view is not None else ""
+        if floor and floor != self._floor:                  # the floor you work on follows the point you pick
+            self._floor = floor
+            self.refresh()
             return
         self._load_editors()
         self._enable()
@@ -597,7 +667,8 @@ class VisitPanel(QWidget):
 
     def _tool_add(self, viewport, base, look_at) -> None:
         self._studio_panel()                 # its settings are kept in the scene only once its panel is built
-        view = P.add_point(self.history, self.scene, viewport.camera, base, look_at, alt=self.settings.eye_height)
+        view = P.add_point(self.history, self.scene, viewport.camera, base, look_at, alt=self.settings.eye_height,
+                           floor=self._floor)
         if view is None:
             self.say(tr("The point could not be made."), warn=True)
             return
@@ -612,7 +683,8 @@ class VisitPanel(QWidget):
     # ---- the map ---------------------------------------------------------------------------
     def make_map(self) -> None:
         self._studio_panel()
-        view = P.make_map(self.history, self.scene, self.app.viewport.camera, alt=self.settings.eye_height)
+        view = P.make_map(self.history, self.scene, self.app.viewport.camera, alt=self.settings.eye_height,
+                          floor=self._floor)
         if view is None:
             self.say(tr("The map scene could not be made."), warn=True)
             return
@@ -622,11 +694,47 @@ class VisitPanel(QWidget):
     def _map_picked(self, index) -> None:
         name = self.map_combo.itemData(index)
         view = next((v for v in self.scene.saved_views if v.name == name), None)
-        if view is not None and P.choose_map(self.history, self.scene, view):
+        if view is not None and P.choose_map(self.history, self.scene, view, self._floor):
+            self._done()
+
+    # ---- the floors ------------------------------------------------------------------------
+    def add_floor(self) -> None:
+        fid = P.add_floor(self.history, self.scene)
+        if not fid:
+            self.say(tr("The floor could not be made."), warn=True)
+            return
+        self._floor = fid
+        self._done()
+        self.say(tr("Floor added. The points and the map you make now go to it."))
+
+    def remove_floor(self) -> None:
+        if self._floor and self._confirm(tr("Remove this floor? Its scenes stay, without a floor.")):
+            if P.remove_floor(self.history, self.scene, self._floor):
+                self._floor = ""
+                self._done()
+
+    def _floor_picked(self, _i) -> None:
+        if self._loading:
+            return
+        self._floor = self.floor_combo.currentData() or ""
+        self.refresh()
+
+    def _commit_floor_name(self) -> None:
+        if self._loading or not self._floor:
+            return
+        name = self.floor_name.text().strip()
+        if name and name != next((f.name for f in P.floors(self.scene) if f.id == self._floor), name):
+            if P.rename_floor(self.history, self.scene, self._floor, name):
+                self._done()
+
+    def _point_floor_picked(self, _i) -> None:
+        view = self._current_view()
+        floor = self.point_floor.currentData() or ""
+        if view is not None and floor != P.floor_of(view) and P.set_point_floor(self.history, self.scene, view, floor):
             self._done()
 
     def show_map(self) -> None:
-        view = P.map_view(self.scene)
+        view = P.map_view(self.scene, self._floor)
         if view is not None:
             self._show_scene(view)
 

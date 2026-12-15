@@ -30,6 +30,7 @@ El manifest és un JSON que descriu la visita. `visita_virtual.export.build.buil
 | `start` | id de punt | no | Punt inicial (def. el primer). Un `#id` a l'adreça de l'HTML també l'obre (enllaç directe). |
 | `start_yaw` | graus | no | Orientació inicial del primer punt. |
 | `map` | `{"image": true, "north": graus}` | no | Si és present, cal l'asset `"__map"`. `north` (opcional): mostra una brúixola «N» girada aquests graus (horari, 0 = amunt a la imatge). `true` també s'accepta. |
+| `floors` | llista | no | Plantes: `[{"id", "name", "north"?}]`. Cada planta necessita l'asset `"__map:<id>"` (la seva isomètrica). El visor mostra pestanyes de planta sobre el mapa i canvia sol de planta en anar a un punt d'una altra. Sense `floors` va el `map` únic de sempre. |
 | `points` | llista | **sí**, no buida | Ordre = ordre de la llista de punts. |
 
 ### Punt (`points[i]`)
@@ -39,6 +40,7 @@ El manifest és un JSON que descriu la visita. `visita_virtual.export.build.buil
 | `id` | text | **sí** | Únic. Clau dels `assets` i dels enllaços. |
 | `name` | text | no (def. `id`) | Nom visible (barra, mapa, fletxes). |
 | `text` | text | no | Text de la vista (panell lateral). |
+| `floor` | id de planta | no | La planta del punt (ha d'existir a `floors`). El `map` del punt és sobre la imatge del mapa d'aquesta planta. |
 | `map` | `[x, y]` | no | Posició sobre la imatge del mapa, **normalitzada 0..1** (0,0 = cantonada superior esquerra). Sense `map` el punt no surt al mapa però sí a la llista. |
 | `links` | llista | no | Fletxes cap a altres punts. |
 | `tags` | llista | no | Etiquetes sobre el pano. |
@@ -66,7 +68,7 @@ El manifest és un JSON que descriu la visita. `visita_virtual.export.build.buil
 
 ## 4. Validació
 
-`build_html` llança `ManifestError` (subclasse de `ValueError`) **amb tots els problemes alhora**, sense escriure res. `error.issues` és una llista de `{"code","point","field","message"}` (el `code` és estable i es pot traduir; el missatge és en anglès). `validate_manifest(manifest, assets=None)` torna només la llista. Codis: `manifest_not_object`, `title_missing`, `lang_unknown`, `points_missing`, `point_not_object`, `point_id_missing`, `point_duplicate`, `start_unknown`, `map_invalid`, `map_pos_invalid`, `map_pos_range`, `link_not_object`, `link_unknown`, `link_self`, `not_number`, `not_text`, `pitch_range`, `tag_not_object`, `tag_angles`, `tag_icon`, `image_missing`, `image_file`, `image_format`, `map_image_missing`, `map_image_file`.
+`build_html` llança `ManifestError` (subclasse de `ValueError`) **amb tots els problemes alhora**, sense escriure res. `error.issues` és una llista de `{"code","point","field","message"}` (el `code` és estable i es pot traduir; el missatge és en anglès). `validate_manifest(manifest, assets=None)` torna només la llista. Codis: `manifest_not_object`, `title_missing`, `lang_unknown`, `points_missing`, `point_not_object`, `point_id_missing`, `point_duplicate`, `start_unknown`, `map_invalid`, `floors_invalid`, `floor_duplicate`, `floor_unknown`, `map_pos_invalid`, `map_pos_range`, `link_not_object`, `link_unknown`, `link_self`, `not_number`, `not_text`, `pitch_range`, `tag_not_object`, `tag_angles`, `tag_icon`, `image_missing`, `image_file`, `image_format`, `map_image_missing`, `map_image_file`.
 
 ## 5. Temes i CSS propi
 

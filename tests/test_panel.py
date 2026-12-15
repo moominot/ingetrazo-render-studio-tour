@@ -422,3 +422,22 @@ def test_door_layers_are_kept_in_the_visit(made, tmp_path):
     panel.open_edit.setText("")
     panel.open_edit.editingFinished.emit()
     assert not P.visit_data(app.scene)["open_layers"]
+
+
+def test_floors_from_the_panel(made):
+    panel, app, _calls = made[0], made[1], made[2] if len(made) > 2 else None
+    panel.add_floor()
+    assert [f.id for f in P.floors(app.scene)] == ["f1"] and panel.floor_combo.currentData() == "f1"
+    panel.add_floor()
+    assert panel.floor_combo.count() == 2 and panel._floor == "f2"
+    panel.floor_name.setText("Upper")
+    panel._commit_floor_name()
+    assert P.floors(app.scene)[1].name == "Upper"
+    view = P.add_point(app.history, app.scene, app.viewport.camera, (1.0, 1.0, 0.0), None, floor=panel._floor)
+    panel.refresh()
+    assert "Upper" in panel.list.item(0).text() and P.floor_of(view) == "f2"
+    panel.make_map()
+    assert P.map_view(app.scene, "f2") is not None and P.map_view(app.scene, "f1") is None
+    panel.point_floor.setCurrentIndex(panel.point_floor.findData(""))
+    panel._point_floor_picked(0)
+    assert P.floor_of(view) == ""

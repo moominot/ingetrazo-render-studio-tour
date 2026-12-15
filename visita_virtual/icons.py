@@ -131,6 +131,11 @@ def _map(p, ink):                             # a folded map
     _dot(p, 24, 24, 3.5)
 
 
+def _floor(p, ink):                           # stacked slabs (floors)
+    for k, y in enumerate((30, 20, 10)):
+        _poly(p, [(6, y + 6), (24, y), (42, y + 6), (24, y + 12)], 40 + 25 * k)
+
+
 def _export(p, ink):                          # a page with an arrow out
     _poly(p, [(9, 6), (30, 6), (38, 14), (38, 42), (9, 42)], 50)
     _line(p, (30, 6), (30, 14), (38, 14))
@@ -229,7 +234,7 @@ _DRAW = {
     "add_point": _add_point, "look": _look, "move": _move,
     "remove": _remove, "light": _light, "update": _update,
     "generate": _generate, "cancel": _cancel, "open_file": _open_file,
-    "make_map": _make_map,
+    "make_map": _make_map, "floor": _floor,
 }
 
 

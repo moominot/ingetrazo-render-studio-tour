@@ -15,6 +15,32 @@ _TABLE = {
     "Click the title to fold or unfold this group": (
         "Clica el títol per plegar o desplegar aquest grup",
         "Pulsa el título para plegar o desplegar este grupo"),
+    # floors
+    "Floors": ("Plantes", "Plantas"),
+    "Floor {n}": ("Planta {n}", "Planta {n}"),
+    "Map {floor}": ("Mapa {floor}", "Mapa {floor}"),
+    "New floor": ("Planta nova", "Planta nueva"),
+    "Remove floor": ("Treu la planta", "Quita la planta"),
+    "Floor name": ("Nom de la planta", "Nombre de la planta"),
+    "No floors": ("Sense plantes", "Sin plantas"),
+    "No floor": ("Sense planta", "Sin planta"),
+    "The floor of the selected point.": ("La planta del punt seleccionat.", "La planta del punto seleccionado."),
+    "The floor could not be made.": ("No s'ha pogut fer la planta.", "No se ha podido hacer la planta."),
+    "Floor added. The points and the map you make now go to it.": (
+        "Planta afegida. Els punts i el mapa que facis ara hi aniran.",
+        "Planta añadida. Los puntos y el mapa que hagas ahora irán a ella."),
+    "Remove this floor? Its scenes stay, without a floor.": (
+        "Vols treure aquesta planta? Les escenes es queden, sense planta.",
+        "¿Quitar esta planta? Las escenas se quedan, sin planta."),
+    "Add a floor to the visit (a folder in the Scenes tab).": (
+        "Afegeix una planta a la visita (una carpeta a la pestanya Escenes).",
+        "Añade una planta a la visita (una carpeta en la pestaña Escenas)."),
+    "The floor goes; its scenes stay in «Visita virtual», without a floor.": (
+        "La planta se'n va; les escenes es queden a «Visita virtual», sense planta.",
+        "La planta se va; las escenas se quedan en «Visita virtual», sin planta."),
+    "The floor you work on: the points you add and the map you make go to it. A floor is a folder of scenes inside «Visita virtual», with its own map scene; the page gets a tab for each.": (
+        "La planta amb què treballes: els punts que afegeixes i el mapa que fas hi van. Una planta és una carpeta d'escenes dins «Visita virtual», amb la seva escena de mapa; la pàgina té una pestanya per a cadascuna.",
+        "La planta con la que trabajas: los puntos que añades y el mapa que haces van a ella. Una planta es una carpeta de escenas dentro de «Visita virtual», con su escena de mapa; la página tiene una pestaña para cada una."),
     # points
     "Points": ("Punts", "Puntos"),
     "The points of the visit, in the order of the page. Each one is a scene in the folder «Visita virtual».": (

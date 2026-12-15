@@ -266,7 +266,9 @@
         mk("tag", "<i>" + ic + "</i><span>" + esc(g.text || "") + "</span>", g.yaw, g.pitch, function (el) { el.classList.toggle("open"); }, g.text || "");
       });
       $("pname").textContent = p.name; $("ptext").textContent = p.text || "";
-      document.title = T.title + " · " + p.name; setActive(id);
+      document.title = T.title + " · " + p.name;
+      if (FL.length && p.map && curFloor !== floorOf(p)) drawMap(floorOf(p));
+      setActive(id);
       try { history.replaceState(null, "", "#" + encodeURIComponent(id)); } catch (x) {}
       dirty = true; fade.style.opacity = 0; setTimeout(function () { st.busy = false; }, fast ? 0 : 250);
       (p.links || []).forEach(function (l) { getSrc(l.to, function () {}); });   /* warm up the neighbours (folder mode) */
@@ -286,22 +288,44 @@
       if (n < 14) requestAnimationFrame(step); else { st.fov = f0; show(l.to, l.yaw); }
     })();
   }
-  var mp = $("map"), hasMap = T.map && IMG.__map !== undefined || (T.map && (T._src || {}).__map);
-  if (hasMap) {
-    getSrc("__map", function (src) { if (src) mp.style.backgroundImage = "url(" + src + ")"; });
+  var mp = $("map"), ftabs = $("ftabs"), FL = T.floors || [], curFloor = null;
+  var hasMap = !!(T.map && (IMG.__map !== undefined || (T._src || {}).__map));
+  function floorOf(p) { return FL.some(function (f) { return f.id === p.floor; }) ? p.floor : ""; }
+  function drawMap(fid) {                              /* the map of a floor (fid "" = the visit's only map) */
+    curFloor = fid; mp.innerHTML = ""; mp.style.backgroundImage = "";
+    var f = FL.filter(function (x) { return x.id === fid; })[0];
+    getSrc(f ? "__map:" + f.id : "__map", function (src) { if (src && curFloor === fid) mp.style.backgroundImage = "url(" + src + ")"; });
     T.points.forEach(function (p) {
-      if (!p.map) return;
+      if (!p.map || floorOf(p) !== fid) return;
       var d = document.createElement("button"); d.type = "button"; d.className = "dot"; d.dataset.id = p.id; d.title = p.name; d.setAttribute("aria-label", p.name);
       d.style.left = (p.map[0] * 100) + "%"; d.style.top = (p.map[1] * 100) + "%";
       d.addEventListener("click", function () { show(p.id); });
       mp.appendChild(d);
     });
-    if (typeof T.map.north === "number") {
-      var c = document.createElement("div"); c.className = "compass"; c.textContent = "N"; c.style.transform = "rotate(" + T.map.north + "deg)"; mp.appendChild(c);
+    var north = f ? f.north : (T.map || {}).north;
+    if (typeof north === "number") {
+      var c = document.createElement("div"); c.className = "compass"; c.textContent = "N"; c.style.transform = "rotate(" + north + "deg)"; mp.appendChild(c);
     }
-  } else { mp.style.display = "none"; }
+    Array.prototype.forEach.call(ftabs.children, function (b) { b.classList.toggle("on", b.dataset.f === fid); });
+    if (st.cur) setActive(st.cur);
+  }
+  if (FL.length || hasMap) {
+    if (FL.length) {
+      (hasMap ? [{ id: "", name: "·" }] : []).concat(FL).forEach(function (f) {
+        var b = document.createElement("button"); b.type = "button"; b.dataset.f = f.id; b.textContent = f.name;
+        b.addEventListener("click", function () { drawMap(f.id); }); ftabs.appendChild(b);
+      });
+      if (FL.length + (hasMap ? 1 : 0) < 2) ftabs.style.display = "none";
+    } else { ftabs.style.display = "none"; }
+    drawMap(FL.length ? FL[0].id : "");
+  } else { mp.style.display = "none"; ftabs.style.display = "none"; }
+  var lastFloor = null;
   T.points.forEach(function (p) {
-    var li = document.createElement("li"), b = document.createElement("button");
+    var fl = floorOf(p), li = document.createElement("li"), b = document.createElement("button");
+    if (FL.length && fl !== lastFloor) {
+      lastFloor = fl; var h = document.createElement("li"); h.className = "fl";
+      h.textContent = (FL.filter(function (x) { return x.id === fl; })[0] || { name: "·" }).name; $("plist").appendChild(h);
+    }
     b.type = "button"; b.dataset.id = p.id; b.textContent = p.name; b.addEventListener("click", function () { show(p.id); });
     li.appendChild(b); $("plist").appendChild(li);
   });

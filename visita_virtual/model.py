@@ -17,6 +17,15 @@ class Link:
 
 
 @dataclass
+class Floor:
+    """A floor (planta): a group of scenes, a sub-folder of «Visita virtual», with its own map scene."""
+    id: str
+    name: str
+    map_scene: str = ""
+    folder: str = ""
+
+
+@dataclass
 class Point:
     id: str
     name: str
@@ -25,6 +34,7 @@ class Point:
     text: str = ""
     links_manual: list = field(default_factory=list)
     links_excluded: list = field(default_factory=list)
+    floor: str = ""                       # id of its Floor ("" = no floors)
 
 
 @dataclass
@@ -35,4 +45,5 @@ class Visit:
     theme: str = "clar"
     map_scene: str = ""
     points: list = field(default_factory=list)
+    floors: list = field(default_factory=list)   # Floor objects; empty = one map (map_scene) for all
     tags: dict = field(default_factory=dict)   # point id -> [{"yaw","pitch","text"}]

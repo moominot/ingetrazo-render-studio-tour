@@ -62,7 +62,8 @@ class Deps:
         if name in self._fakes:
             return self._fakes[name]
         import importlib
-        return getattr(importlib.import_module(f"visita_virtual.{module}"), attr)
+        # relative to this package: IngeTrazo loads the extension as «ingetrazo_plugin_visita_virtual», not «visita_virtual»
+        return getattr(importlib.import_module(f".{module}", package=__package__), attr)
 
     @property
     def render_panos(self):

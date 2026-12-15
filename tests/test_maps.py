@@ -133,6 +133,17 @@ def test_the_manifest_of_a_visit_without_floors_keeps_the_first_shape():
     assert "map" not in two and [x["id"] for x in two["maps"]] == ["m1", "m2"] and two["points"][1]["pos"] == {"m2": [0.1, 0.1]}
 
 
+def test_a_point_outside_the_frame_of_a_map_is_left_off_that_map_not_an_error():
+    from visita_virtual.export.manifest import validate_manifest
+    from visita_virtual.model import Point, Visit
+    visit = Visit(points=[Point("p1", "A", "A"), Point("p2", "B", "B")])
+    m = flow.build_manifest(visit, {}, {"m1": {"p1": (0.2, 0.3), "p2": (-0.1527, 0.0321)}, "m2": {"p2": (0.4, 0.5)}}, "ca", default_title="t")
+    assert m["points"][0]["pos"] == {"m1": [0.2, 0.3]} and m["points"][1]["pos"] == {"m2": [0.4, 0.5]}
+    assert "map_pos_range" not in codes(validate_manifest(m))
+    only = flow.build_manifest(visit, {}, {"m1": {"p2": (1.2, 0.5)}}, "ca", default_title="t")
+    assert "pos" not in only["points"][1] and "map" not in only["points"][1]
+
+
 # ---- the manifest and the page ------------------------------------------------------------
 def _maps_manifest():
     m = manifest()

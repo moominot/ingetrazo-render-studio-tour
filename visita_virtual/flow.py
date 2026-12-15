@@ -125,6 +125,9 @@ def build_manifest(visit, links: dict, map_pos: dict | None, lang: str, default_
             item["floor"] = p.floor
         here = {mid: [round(float(pos[p.id][0]), 4), round(float(pos[p.id][1]), 4)]
                 for mid, pos in map_pos.items() if pos.get(p.id)}
+        # A point the map's frame does not reach (the map shows only part of the model) is not drawn on that map: the page
+        # would have no place for it, and the manifest only takes positions inside the picture.
+        here = {mid: xy for mid, xy in here.items() if 0.0 <= xy[0] <= 1.0 and 0.0 <= xy[1] <= 1.0}
         if legacy and here:
             item["map"] = next(iter(here.values()))
         elif here:

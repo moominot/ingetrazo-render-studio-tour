@@ -141,8 +141,10 @@ body.vr #reticle2,body.vr #cap2{display:block;left:calc(50% + var(--vrq,25vw));z
 #vrui{position:absolute;inset:0;pointer-events:none;z-index:1}
 .eye{position:absolute;overflow:hidden}
 .eye>*{position:absolute;transform:translate(-50%,-50%)}
-.vrtag{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--accent);color:var(--on-accent);border:3px solid #fff;box-shadow:0 1px 4px #0006}
-.vrtag svg{width:18px;height:18px}
+.vrtag{display:grid;place-items:center;width:20px;height:20px;transition:width .25s,height .25s;border-radius:50%;background:var(--accent);color:var(--on-accent);border:3px solid #fff;box-shadow:0 1px 4px #0006}
+.vrtag svg{width:60%;height:60%}
+.vrtag{border-width:2px}
+.vrtag.hot{width:38px;height:38px;border-width:3px}
 .vrcard{width:calc(var(--ew) * .8);display:flex;flex-direction:column;gap:6px;align-items:center;z-index:1}
 .vrbody{width:100%;max-height:calc(var(--eh) * .55);overflow:hidden;font-size:15px}
 .vrbody .vframe,.vrbody .vbig,.vrbody .vlink{display:none}
@@ -159,7 +161,8 @@ body.vr #reticle2,body.vr #cap2{display:block;left:calc(50% + var(--vrq,25vw));z
 .vrrow,.vrlist{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}
 .vrlist{flex-direction:column}
 .eye>.vrmenu{transform:translateX(-50%)}
-.vropts:not(.open){visibility:hidden}
+.vrtext{width:calc(var(--ew) * .62)}
+.vrset{gap:10px;padding:12px;width:calc(var(--ew) * .7);border-radius:var(--radius);background:var(--panel);box-shadow:0 4px 18px #000a;z-index:2}
 .vrbtn,.vrsize{min-width:40px;padding:8px 12px;border:2px solid transparent;border-radius:var(--radius);background:var(--panel);color:var(--fg);font-size:14px;font-weight:600;line-height:1.2;text-align:center;box-shadow:0 1px 4px #0006}
 .vrbtn.on{background:var(--accent);color:var(--on-accent)}
 .vrbtn.hot,.vrtag.hot{outline:3px solid #fff;outline-offset:2px}
@@ -533,11 +536,13 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
     ls.forEach(function (l, i) { var d = dir(l.yaw, linkPitch(l)); LINKS[3*i] = d[0]; LINKS[3*i+1] = d[1]; LINKS[3*i+2] = d[2]; });
     gl.uniform1f(U.N, NL); gl.uniform3fv(U.L, LINKS);
   }
-  /* Cardboard: a gaze that rests on the same place zooms in, smoothly; looking somewhere else zooms out, faster. Never while
-     something can be clicked or is open (it would move the target from under the eye), nor when looking down towards the menu */
+  /* Cardboard: a gaze that rests on the same place zooms in, smoothly; looking somewhere else zooms out, faster. Labels do not stop
+     it (the detail a label talks about is what one wants to see closer): their point is zoomed first and opened after, and an open
+     text is off to one side. Never on a button, over an open text, with the menu, the settings or a film open, on a link's arrow,
+     nor when looking down towards the menu */
   var ZOOM = 1.8,            /* how much closer */
-      ZOOM_WAIT = 1200,      /* ms the gaze must rest before it starts */
-      ZOOM_IN = 1400,        /* ms to get all the way in */
+      ZOOM_WAIT = 800,       /* ms the gaze must rest before it starts */
+      ZOOM_IN = 1200,        /* ms to get all the way in */
       ZOOM_OUT = 350,        /* ms to get all the way out */
       ZOOM_STILL = 3,        /* degrees the head may wander and still be «resting» */
       ZOOM_LEAVE = 5,        /* degrees that, once zooming, mean «looking somewhere else» */
@@ -547,7 +552,7 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
   function zoomNow() { return 1 + (ZOOM - 1) * zm.k * zm.k * (3 - 2 * zm.k); }          /* eased at both ends */
   function zoomStep(b) {
     var now = performance.now(), dt = Math.min(100, now - zm.last); zm.last = now;
-    var busy = !zm.on || st.busy || vrMenu || vrCard || vrVid || vg.key || vrNear < 70 || st.pitch < ZOOM_FLOOR || gazed(b);
+    var busy = !zm.on || st.busy || vrMenu || vrVid || (vrCard && (!vrCard.tag || overCard())) || (vg.key && vg.key.indexOf("tag:") !== 0) || st.pitch < ZOOM_FLOOR || gazed(b);
     var moved = !zm.f || Math.acos(Math.max(-1, Math.min(1, dot(zm.f, b.f)))) / D2R > (zm.k > 0 ? ZOOM_LEAVE : ZOOM_STILL);
     if (busy || moved) { zm.f = b.f.slice(); zm.t0 = now; }                              /* start counting again from here */
     var closer = !busy && !moved && now - zm.t0 >= ZOOM_WAIT;
@@ -556,8 +561,12 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
     if (zm.k > 0) dirty = true;
     return zoomNow();
   }
+  function overCard() {                                 /* is the centre of the eye on the open text (or right at its edge)? */
+    var r = eyes2[0].getBoundingClientRect(), q = vrCard.a.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    return q.width > 0 && x > q.left - 12 && x < q.right + 12 && y > q.top - 12 && y < q.bottom + 12;
+  }
   function zoomReset() { zm.f = null; zm.k = 0; }
-  function setVrZoom(on) { zm.on = !!on; zoomReset(); try { localStorage.setItem("visita-vrzoom", on ? "1" : "0"); } catch (x) {} dirty = true; if (vrMenu) fillMenu(); }
+  function setVrZoom(on) { zm.on = !!on; zoomReset(); try { localStorage.setItem("visita-vrzoom", on ? "1" : "0"); } catch (x) {} dirty = true; refresh(); }
   function draw() {
     if (!gl) return;
     var w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -623,12 +632,16 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
 
   /* ---------- Cardboard: size of the stereo picture, tags and the floor menu. Everything is DOM drawn twice (one box per eye);
      what is "clicked" is what stays under the centre of the eye (or a tap, the headset's button) ---------- */
+  var TAG_DWELL = 2600,        /* ms looking at a label's point to open it: after the zoom is all the way in */
+      CARDTURN = 42,           /* degrees to the right of its point that a label's text opens */
+      CARDLEVEL = 8,           /* its pitch is that of the point, kept this close to the horizon */
+      CARDPITCH = 4;           /* pitch of the settings and information cards */
   var VRK = 0.22, vrui = $("vrui"), eyes2 = [$("eyeL"), $("eyeR")], cards = [], vrs = 1;
   var vg = { key: null, t0: 0, mute: null }, vrCard = null, vrMenu = null, vrTags = [], vrVid = null, menuArmed = false, hintUntil = 0, vrDot = false;
   try { vrDot = localStorage.getItem("visita-vrdot") === "1"; } catch (x) {}
-  function setVrDot(on) { vrDot = !!on; try { localStorage.setItem("visita-vrdot", vrDot ? "1" : "0"); } catch (x) {} dirty = true; if (vrMenu) fillMenu(); }
+  function setVrDot(on) { vrDot = !!on; try { localStorage.setItem("visita-vrdot", vrDot ? "1" : "0"); } catch (x) {} dirty = true; refresh(); }
   try { vrs = Math.max(.5, Math.min(1, parseFloat(localStorage.getItem("visita-vrsize")) || 1)); } catch (x) {}
-  function setVrSize(v) { vrs = Math.round(Math.max(.5, Math.min(1, v)) * 100) / 100; try { localStorage.setItem("visita-vrsize", String(vrs)); } catch (x) {} dirty = true; if (vrMenu) fillMenu(); }
+  function setVrSize(v) { vrs = Math.round(Math.max(.5, Math.min(1, v)) * 100) / 100; try { localStorage.setItem("visita-vrsize", String(vrs)); } catch (x) {} dirty = true; if (vrMenu) fillMenu(); refresh(); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   function pair(node, yaw, pitch) {                    /* the node goes to the left eye, its copy to the right one */
     var o = { a: node, b: node.cloneNode(true), yaw: yaw, pitch: pitch };
@@ -647,7 +660,7 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
   function btn(key, text, cls) { var b = el("div", "vrbtn" + (cls ? " " + cls : ""), text); b.dataset.k = key; return b; }
   function openCard(o) {                               /* the whole text of a tag, fixed in the world where the tag is */
     if (vrCard) drop(vrCard);
-    var box = el("div", "vrcard"), body = el("div", "vrbody tb"), g = o.g;
+    var box = el("div", "vrcard vrtext"), body = el("div", "vrbody tb"), g = o.g;
     if (typeof g.html === "string" && g.html.trim()) body.appendChild(cleanHtml(g.html)); else { body.className += " plain"; body.textContent = String(g.text || ""); }
     var files = [];                                     /* a video file can be drawn for both eyes; a YouTube or Vimeo player cannot be copied */
     Array.prototype.forEach.call(body.querySelectorAll(".vid"), function (v) {
@@ -656,7 +669,9 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
     if (!body.textContent.trim() && !body.querySelector("img") && !files.length) return;
     var row = el("div", "vrrow"); row.appendChild(btn("up", "\u25b2")); row.appendChild(btn("close", "\u2715")); row.appendChild(btn("down", "\u25bc"));
     files.forEach(function (f, i) { row.appendChild(btn("video:" + i, "\u25b6 " + L.vrvideo + (files.length > 1 ? " " + (i + 1) : ""))); });
-    box.appendChild(body); box.appendChild(row); vrCard = pair(box, o.yaw, o.pitch); vrCard.from = o.a.dataset.k; vrCard.files = files;
+    box.appendChild(body); box.appendChild(row);
+    vrCard = pair(box, o.yaw + CARDTURN, Math.max(-CARDLEVEL, Math.min(CARDLEVEL, o.pitch)));     /* beside the point, never over it */
+    vrCard.tag = true; vrCard.from = o.a.dataset.k; vrCard.files = files;
   }
   function openInfo() {                                /* the project's information card, read like a long tag, in front of where one looks */
     var yaw = vrMenu ? vrMenu.yaw - menuTurn(vrMenu, basis()) : st.yaw, p = byId[st.cur];
@@ -667,15 +682,30 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
     if (T.info) body.appendChild(el("p", "pre", T.info));
     if (p.text) { body.appendChild(el("h4", "", L.view + " \u00b7 " + p.name)); body.appendChild(el("p", "pre", p.text)); }
     row.appendChild(btn("up", "\u25b2")); row.appendChild(btn("close", "\u2715")); row.appendChild(btn("down", "\u25bc"));
-    box.appendChild(body); box.appendChild(row); vrCard = pair(box, yaw, INFOPITCH);
+    box.appendChild(body); box.appendChild(row); vrCard = pair(box, yaw, CARDPITCH);
   }
+  function openSettings() {                             /* the settings, at eye level, in front of where one looks and over everything */
+    var yaw = vrMenu ? vrMenu.yaw - menuTurn(vrMenu, basis()) : st.yaw;
+    stopVideo(); if (vrCard) drop(vrCard); if (vrMenu) { drop(vrMenu); vrMenu = null; }
+    vrCard = pair(el("div", "vrcard vrset"), yaw, CARDPITCH); vrCard.settings = true; fillSettings();
+  }
+  function fillSettings() {
+    var box = vrCard.a; box.innerHTML = "";
+    function row() { var r = el("div", "vrrow"); box.appendChild(r); return r; }
+    function toggle(key, on, text) { var b = btn(key, (on ? "\u25c9 " : "\u25cb ") + text, on ? "on" : ""); b.setAttribute("role", "switch"); b.setAttribute("aria-checked", on); return b; }
+    var size = row(); size.appendChild(btn("smaller", "\u2212")); size.appendChild(el("span", "vrsize", L.vrsize + " " + Math.round(vrs * 100) + " %")); size.appendChild(btn("bigger", "+"));
+    var sw = row(); sw.appendChild(toggle("dot", vrDot, L.vrdot)); sw.appendChild(toggle("zoom", zm.on, L.vrzoom));
+    var end = row(); end.appendChild(btn("exit", L.vrexit)); end.appendChild(btn("close", "\u2715"));
+    mirror(vrCard); dirty = true;
+  }
+  function refresh() { if (vrCard && vrCard.settings) fillSettings(); }
   function openVideo(info, from) {                      /* one player (one sound), its picture painted once per eye, in front of where one looks */
     stopVideo(); if (vrCard) { drop(vrCard); vrCard = null; }
     var v = document.createElement("video"); v.setAttribute("playsinline", ""); v.preload = "auto"; v.className = "vrsource"; v.src = info.url;
     var box = el("div", "vrcard vrvideo"), row = el("div", "vrrow");
     row.appendChild(btn("play", "\u25b6")); row.appendChild(btn("back", "\u21ba 10 s")); row.appendChild(btn("vclose", "\u2715"));
     box.appendChild(el("canvas")); box.appendChild(row); box.appendChild(el("div", "vrnote"));
-    document.body.appendChild(v); var me = vrVid = { v: v, from: from, card: pair(box, st.yaw, st.pitch) };
+    document.body.appendChild(v); var me = vrVid = { v: v, from: from, card: pair(box, st.yaw, Math.max(-CARDLEVEL, st.pitch)) };
     function says(label, note) {                        /* the play button and the line under it, in both eyes */
       if (vrVid !== me) return;
       [me.card.a, me.card.b].forEach(function (n) { n.querySelector("[data-k=play]").textContent = label; n.querySelector(".vrnote").textContent = note; });
@@ -710,7 +740,7 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
     var here = Z.filter(function (z) { return z.points.indexOf(p) >= 0; });
     cur = Math.max(0, Z.indexOf(here.filter(function (z) { return !z.map || z.map.floor === floorOf(p); })[0] || here[0]));
     stopVideo(); if (vrCard) { drop(vrCard); vrCard = null; }
-    vrMenu = pair(el("div", "vrcard vrmenu"), yaw, 0); vrMenu.zone = cur; vrMenu.page = 0; vrMenu.opts = false; fillMenu();
+    vrMenu = pair(el("div", "vrcard vrmenu"), yaw, 0); vrMenu.zone = cur; vrMenu.page = 0; fillMenu();
   }
   function fillMenu() {
     var box = vrMenu.a, Z = zonesVr(), z = Z[vrMenu.zone] || Z[0]; box.innerHTML = "";
@@ -734,14 +764,7 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
       if (z.points.length > n) list.appendChild(btn("more", "\u2026"));
       box.appendChild(list);
     }
-    /* under the map: the settings button and what it unfolds. Closed, the options keep their room (invisible and not clickable),
-       so that opening them does not move what is being looked at */
-    var bar = el("div", "vrrow"); bar.appendChild(btn("opts", "\u2699 " + L.vropts, vrMenu.opts ? "on" : "")); bar.appendChild(btn("info", "\u24d8 " + L.info)); box.appendChild(bar);
-    var opts = el("div", "vrrow vropts" + (vrMenu.opts ? " open" : ""));
-    opts.appendChild(btn("smaller", "\u2212")); opts.appendChild(el("span", "vrsize", L.vrsize + " " + Math.round(vrs * 100) + " %")); opts.appendChild(btn("bigger", "+"));
-    var dot = btn("dot", (vrDot ? "\u25c9 " : "\u25cb ") + L.vrdot, vrDot ? "on" : ""); dot.setAttribute("role", "switch"); dot.setAttribute("aria-checked", vrDot); opts.appendChild(dot);
-    var zb = btn("zoom", (zm.on ? "\u25c9 " : "\u25cb ") + L.vrzoom, zm.on ? "on" : ""); zb.setAttribute("role", "switch"); zb.setAttribute("aria-checked", zm.on); opts.appendChild(zb);
-    opts.appendChild(btn("exit", L.vrexit)); box.appendChild(opts);
+    var bar = el("div", "vrrow"); bar.appendChild(btn("opts", "\u2699 " + L.vropts)); bar.appendChild(btn("info", "\u24d8 " + L.info)); box.appendChild(bar);   /* under the map */
     mirror(vrMenu); dirty = true;
   }
   function vrAct(key) {
@@ -756,7 +779,7 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
     else if (k === "up" || k === "down") { var s = vrCard.a.querySelector(".vrbody"); s.scrollTop += (k === "up" ? -.7 : .7) * s.clientHeight; mirror(vrCard); }
     else if (k === "smaller") setVrSize(vrs - .04);
     else if (k === "bigger") setVrSize(vrs + .04);
-    else if (k === "opts") { vrMenu.opts = !vrMenu.opts; fillMenu(); }
+    else if (k === "opts") openSettings();
     else if (k === "dot") setVrDot(!vrDot);
     else if (k === "zoom") setVrZoom(!zm.on);
     else if (k === "exit") { vrOff(); if (document.fullscreenElement) document.exitFullscreen(); }
@@ -772,7 +795,10 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
     if (menuArmed && !vrMenu && !vrVid && st.pitch < -52 && !st.busy) { menuArmed = false; openMenu(st.yaw); }
     if (st.pitch > -35) menuArmed = true;
     if (vrMenu && (st.pitch > -22 || Math.abs(menuTurn(vrMenu, b)) > 70)) { drop(vrMenu); vrMenu = null; }
-    if (vrCard && dot(dir(vrCard.yaw, vrCard.pitch), b.f) < Math.cos(70 * D2R)) { drop(vrCard); vrCard = null; }
+    if (vrCard) {                                     /* looking away closes it, but only once it has been looked towards (it may open above the head's reach) */
+      var seen = dot(dir(vrCard.yaw, vrCard.pitch), b.f);
+      if (seen > Math.cos(48 * D2R)) vrCard.seen = true; else if (vrCard.seen && seen < Math.cos(75 * D2R)) { drop(vrCard); vrCard = null; }
+    }
     if (vrVid && dot(dir(vrVid.card.yaw, vrVid.card.pitch), b.f) < Math.cos(80 * D2R)) stopVideo();
     vrui.classList.toggle("over", !!(vrMenu || vrCard || vrVid));
     cards.forEach(function (o) {
@@ -792,7 +818,7 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
      brought under the centre, and looking that low a turn of the head barely moves things sideways. So it follows the gaze in its own
      way: sideways by how much the head has turned, whatever the pitch; up and down with its top at MENUTOP and its bottom before
      MENULOW, never slower than the panorama itself. The turn is read from the eyes' right vector, steady even looking straight down */
-  var MENUTOP = -36, MENULOW = -82, INFOPITCH = -8;   /* the information opens just below the horizon: the head comes up to read it */
+  var MENUTOP = -36, MENULOW = -82;
   function menuTurn(o, b) { return ((o.yaw - Math.atan2(-b.r[1], b.r[0]) / D2R) % 360 + 540) % 360 - 180; }
   function menuLayout(o, b, sx, ew, eh) {
     var a = menuTurn(o, b), shown = Math.abs(a) < 70, wx = shown ? Math.tan(a * D2R) / sx : 0, q = wx;
@@ -812,8 +838,7 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
     (top ? [top.a] : vrTags.map(function (o) { return o.a; })).forEach(function (root) {
       var list = root.dataset.k ? [root] : root.querySelectorAll("[data-k]");
       Array.prototype.forEach.call(list, function (n) {
-        if (n.closest(".vropts:not(.open)")) return;    /* folded away */
-        var q = n.getBoundingClientRect(), pad = n.classList.contains("vrdot") || n.classList.contains("vrtag") ? 10 : 0;
+        var q = n.getBoundingClientRect(), pad = n.classList.contains("vrdot") ? 10 : n.classList.contains("vrtag") ? 10 * zoomNow() : 0;    /* a label's point keeps being looked at as it is zoomed */
         if (q.width) vrNear = Math.min(vrNear, Math.hypot(Math.max(q.left - x, 0, x - q.right), Math.max(q.top - y, 0, y - q.bottom)));
         if (!q.width || x < q.left - pad || x > q.right + pad || y < q.top - pad || y > q.bottom + pad) return;
         var d = Math.hypot(x - (q.left + q.right) / 2, y - (q.top + q.bottom) / 2); if (d < bd) { bd = d; best = n.dataset.k; }
@@ -832,7 +857,8 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
   var sc = { dir: 0, t0: 0, last: 0, at: 0, el: null };
   function vrScroll() {                                 /* the text of a card follows the head: its lower part moves it on, its upper part back, the middle stays still */
     if (!vrCard) return false;
-    var a = vrCard.a.querySelector(".vrbody"), max = a.scrollHeight - a.clientHeight, now = performance.now(), dt = Math.min(.1, (now - sc.last) / 1000);
+    var a = vrCard.a.querySelector(".vrbody"); if (!a) return false;   /* the settings have no text to run through */
+    var max = a.scrollHeight - a.clientHeight, now = performance.now(), dt = Math.min(.1, (now - sc.last) / 1000);
     sc.last = now; if (sc.el !== a) { sc.el = a; sc.dir = 0; }
     if (max <= 1) return false;
     var r = eyes2[0].getBoundingClientRect(), q = a.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, z = q.height * .32, d = 0, k = 0;
@@ -856,8 +882,8 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
     aim(key ? "1" : vrNear < 70 || (reading && sc.dir) ? ".45" : "0");
     if (!key || st.busy) { vg.key = null; if (vrMenu || vrCard || vrVid) { ring(0, ""); gz.id = null; dirty = true; return true; } return false; }
     if (vg.key !== key) { vg.key = key; vg.t0 = now; }
-    var k = Math.min(1, (now - vg.t0) / 1200); ring(k, ""); gz.id = null; dirty = true;
-    if (k >= 1) { vg.t0 = now + (/^(tag:|video:|play$|opts$|dot$|zoom$)/.test(key) ? 1e9 : 0);   /* these ones once per look */ vrAct(key); }
+    var k = Math.min(1, (now - vg.t0) / (key.indexOf("tag:") === 0 ? TAG_DWELL : 1200)); ring(k, ""); gz.id = null; dirty = true;
+    if (k >= 1) { vg.t0 = now + (/^(tag:|video:|play$|opts$|dot$|zoom$|info$)/.test(key) ? 1e9 : 0);   /* these ones once per look */ vrAct(key); }
     return true;
   }
   function vrTap() {                                    /* the headset's button or a finger: what is looked at, at once */
@@ -1341,7 +1367,7 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
     if (ok) { $("xrbtn").hidden = false; $("xrbtn").addEventListener("click", function () { if (xr.s) xr.s.end(); else xrOn(); }); }
   }).catch(function () {});
 
-  window.TOURTEST = { gyroOn: gyroOn, vrOn: vrOn, vrOff: vrOff, onOri: onOri, gy: gy, show: show, go: go, closeLightbox: closeLightbox, clean: function (h) { var d = document.createElement("div"); d.appendChild(cleanHtml(h)); return d.innerHTML; }, openMap: openBig, closeMap: closeBig, big: big, vr: { size: setVrSize, dot: setVrDot, zoom: setVrZoom, tap: vrTap, act: vrAct, state: function () { return { size: vrs, zoomed: +zoomNow().toFixed(2), zoomOn: zm.on, dot: vrDot, opts: !!(vrMenu && vrMenu.opts), menu: !!vrMenu, card: !!vrCard, video: vrVid ? { paused: vrVid.v.paused, t: +vrVid.v.currentTime.toFixed(1) } : null, tags: vrTags.length, target: vrTarget() }; } } };
+  window.TOURTEST = { gyroOn: gyroOn, vrOn: vrOn, vrOff: vrOff, onOri: onOri, gy: gy, show: show, go: go, closeLightbox: closeLightbox, clean: function (h) { var d = document.createElement("div"); d.appendChild(cleanHtml(h)); return d.innerHTML; }, openMap: openBig, closeMap: closeBig, big: big, vr: { size: setVrSize, dot: setVrDot, zoom: setVrZoom, tap: vrTap, act: vrAct, state: function () { return { size: vrs, zoomed: +zoomNow().toFixed(2), zoomOn: zm.on, dot: vrDot, opts: !!(vrCard && vrCard.settings), menu: !!vrMenu, card: !!vrCard, video: vrVid ? { paused: vrVid.v.paused, t: +vrVid.v.currentTime.toFixed(1) } : null, tags: vrTags.length, target: vrTarget() }; } } };
   var hash = ""; try { hash = decodeURIComponent(location.hash.slice(1)); } catch (x) {}
   var startId = byId[hash] ? hash : (byId[T.start] ? T.start : T.points[0].id);
   show(startId, byId[hash] || !T.start_yaw ? undefined : T.start_yaw, true);

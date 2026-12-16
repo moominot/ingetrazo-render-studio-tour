@@ -11,11 +11,9 @@
   <div id="vrui" hidden><div id="eyeL" class="eye"></div><div id="eyeR" class="eye"></div></div>
   <div id="fade"></div>
   <div id="bar">
-    <button id="togg" data-title="panel" aria-label="Panel"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button>
     <b id="pname"></b>
     <span class="grow"></span>
     <button id="tagsbtn" data-title="tags" aria-label="Tags" aria-pressed="false" hidden><svg viewBox="0 0 24 24"><path d="M21.4 11.6l-9-9A2 2 0 0011 2H4a2 2 0 00-2 2v7c0 .5.2 1 .6 1.4l9 9a2 2 0 002.8 0l7-7a2 2 0 000-2.8zM6.5 8a1.5 1.5 0 110-3 1.5 1.5 0 010 3z"/></svg></button>
-    <button id="mapbtn" data-title="mapexp" aria-label="Map"><svg viewBox="0 0 24 24"><path d="M20.5 3l-.2.1L15 5.1 9 3 3.4 4.9c-.2.1-.4.3-.4.6v15c0 .3.2.5.5.5l.2-.1L9 18.9l6 2.1 5.6-1.9c.2-.1.4-.3.4-.6V3.5c0-.3-.2-.5-.5-.5zM15 19l-6-2.1V5l6 2.1V19z"/></svg></button>
     <button id="gyro" data-title="gyro" aria-label="Gyroscope" hidden><svg viewBox="0 0 24 24"><path d="M7 2h10a2 2 0 012 2v16a2 2 0 01-2 2H7a2 2 0 01-2-2V4a2 2 0 012-2zm0 3v13h10V5zm5 15.2a1 1 0 100-2 1 1 0 000 2z"/></svg></button>
     <button id="vr" class="txt" data-title="cardboard" aria-label="Cardboard" hidden>CB</button>
     <button id="xrbtn" class="txt" data-title="vr" aria-label="VR" hidden>VR</button>
@@ -24,13 +22,24 @@
   <div id="reticle" class="ret"></div><div id="reticle2" class="ret"></div>
   <div id="cap" class="cap"></div><div id="cap2" class="cap"></div>
   <div id="msg" role="status"></div>
+  <div id="dock">
+    <button id="infobtn" type="button" data-title="info" aria-controls="infocard"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-6h2zm0-8h-2V7h2z"/></svg></button>
+    <button id="navbtn" type="button" data-title="nav" aria-controls="navcard"><svg viewBox="0 0 24 24"><path d="M20.5 3l-.2.1L15 5.1 9 3 3.4 4.9c-.2.1-.4.3-.4.6v15c0 .3.2.5.5.5l.2-.1L9 18.9l6 2.1 5.6-1.9c.2-.1.4-.3.4-.6V3.5c0-.3-.2-.5-.5-.5zM15 19l-6-2.1V5l6 2.1V19z"/></svg></button>
+  </div>
 </div>
 <aside id="side">
-  <h1 id="ptitle"></h1><p class="sub" id="psub"></p><p id="pinfo"></p>
-  <div id="ftabs"></div>
-  <div id="mapwrap"><div id="map"></div><button id="mapexp" type="button" data-title="mapexp"><svg viewBox="0 0 24 24"><path d="M14 3h7v7h-2V6.4l-5.3 5.3-1.4-1.4L17.6 5H14zM3 14h2v3.6l5.3-5.3 1.4 1.4L6.4 19H10v2H3z"/></svg></button></div>
-  <h2 data-i="view"></h2><p id="ptext"></p>
-  <h2 data-i="points"></h2><ul id="plist"></ul>
+  <section id="infocard" class="card">
+    <div class="chead"><div class="grow"><h1 id="ptitle"></h1><p class="sub" id="psub"></p></div><button type="button" class="cclose" data-card="info" data-title="vclose"><svg viewBox="0 0 24 24"><path d="M6.4 5L12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/></svg></button></div>
+    <div class="cbody"><p id="pinfo"></p><h2 id="vhead" data-i="view"></h2><p id="ptext"></p></div>
+  </section>
+  <section id="navcard" class="card">
+    <div class="chead"><h2 class="grow" data-i="points"></h2><button type="button" class="cclose" data-card="nav" data-title="vclose"><svg viewBox="0 0 24 24"><path d="M6.4 5L12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/></svg></button></div>
+    <div class="cbody">
+      <div id="ftabs"></div>
+      <div id="mapwrap"><div id="map"></div><button id="mapexp" type="button" data-title="mapexp"><svg viewBox="0 0 24 24"><path d="M14 3h7v7h-2V6.4l-5.3 5.3-1.4-1.4L17.6 5H14zM3 14h2v3.6l5.3-5.3 1.4 1.4L6.4 19H10v2H3z"/></svg></button></div>
+      <ul id="plist"></ul>
+    </div>
+  </section>
 </aside>
 <div id="mapov" hidden role="dialog" aria-modal="true" aria-labelledby="mapttl">
   <div id="mapbg"></div>

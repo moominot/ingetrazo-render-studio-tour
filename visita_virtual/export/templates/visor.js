@@ -7,19 +7,19 @@
 
   /* ---------- texts of the viewer interface ---------- */
   var I18N = {
-    ca: { panel: "Panell", view: "Vista", points: "Punts", gyro: "Giroscopi: mou el mòbil per mirar al voltant", cardboard: "Ulleres de cartró (Cardboard): posa el mòbil horitzontal",
+    ca: { info: "Informació", nav: "Navegació", view: "Vista", points: "Punts", gyro: "Giroscopi: mou el mòbil per mirar al voltant", cardboard: "Ulleres de cartró (Cardboard): posa el mòbil horitzontal",
           vr: "Ulleres de realitat virtual", fullscreen: "Pantalla completa", nogl: "Aquest navegador no pot mostrar el 360° (falta WebGL). Es mostra la imatge plana; fes servir la llista de punts per canviar de vista.",
           nogyro: "Aquest dispositiu no té giroscopi (o no deixa llegir-lo).", gyrodenied: "Permís del giroscopi denegat.", vrfail: "No s'ha pogut entrar en VR: ",
           loading: "Carregant…", loadfail: "No s'ha pogut carregar la imatge.", goto: "Vés a ", map: "Mapa", mapexp: "Amplia el mapa", mapclose: "Tanca el mapa", tags: "Mostra o amaga les etiquetes",
           vplay: "Reprodueix el vídeo", vopen: "Obre el vídeo en una pestanya nova", vfail: "No s'ha pogut reproduir el vídeo aquí.",
           vfull: "Pantalla gran", vclose: "Tanca", vrsize: "Mida", vrexit: "Surt", vrhint: "Mira a terra per obrir el menú", vrnovid: "Els vídeos de YouTube i Vimeo no es poden veure amb les ulleres.", vrvideo: "Vídeo", vrpress: "Prem el botó de les ulleres o toca la pantalla" },
-    es: { panel: "Panel", view: "Vista", points: "Puntos", gyro: "Giroscopio: mueve el móvil para mirar alrededor", cardboard: "Gafas de cartón (Cardboard): pon el móvil en horizontal",
+    es: { info: "Información", nav: "Navegación", view: "Vista", points: "Puntos", gyro: "Giroscopio: mueve el móvil para mirar alrededor", cardboard: "Gafas de cartón (Cardboard): pon el móvil en horizontal",
           vr: "Gafas de realidad virtual", fullscreen: "Pantalla completa", nogl: "Este navegador no puede mostrar el 360° (falta WebGL). Se muestra la imagen plana; usa la lista de puntos para cambiar de vista.",
           nogyro: "Este dispositivo no tiene giroscopio (o no deja leerlo).", gyrodenied: "Permiso del giroscopio denegado.", vrfail: "No se ha podido entrar en VR: ",
           loading: "Cargando…", loadfail: "No se ha podido cargar la imagen.", goto: "Ir a ", map: "Mapa", mapexp: "Ampliar el mapa", mapclose: "Cerrar el mapa", tags: "Mostrar u ocultar las etiquetas",
           vplay: "Reproducir el vídeo", vopen: "Abrir el vídeo en una pestaña nueva", vfail: "No se ha podido reproducir el vídeo aquí.",
           vfull: "Pantalla grande", vclose: "Cerrar", vrsize: "Tamaño", vrexit: "Salir", vrhint: "Mira al suelo para abrir el menú", vrnovid: "Los vídeos de YouTube y Vimeo no se pueden ver con las gafas.", vrvideo: "Vídeo", vrpress: "Pulsa el botón de las gafas o toca la pantalla" },
-    en: { panel: "Panel", view: "View", points: "Points", gyro: "Gyroscope: move your phone to look around", cardboard: "Cardboard headset: put the phone in landscape",
+    en: { info: "Information", nav: "Navigation", view: "View", points: "Points", gyro: "Gyroscope: move your phone to look around", cardboard: "Cardboard headset: put the phone in landscape",
           vr: "Virtual reality headset", fullscreen: "Fullscreen", nogl: "This browser cannot show the 360° view (WebGL is missing). The flat image is shown; use the list of points to change view.",
           nogyro: "This device has no gyroscope (or does not allow reading it).", gyrodenied: "Gyroscope permission denied.", vrfail: "Could not enter VR: ",
           loading: "Loading…", loadfail: "The image could not be loaded.", goto: "Go to ", map: "Map", mapexp: "Enlarge the map", mapclose: "Close the map", tags: "Show or hide the tags",
@@ -593,7 +593,7 @@
     if (e.key === "+" || e.key === "=" || e.key === "PageUp") { st.fov -= 5; clampv(); dirty = true; }
     else if (e.key === "-" || e.key === "PageDown") { st.fov += 5; clampv(); dirty = true; }
     else if (e.key === "f" || e.key === "F") toggleFull();
-    else if (e.key === "m" || e.key === "M") $("togg").click();
+    else if (e.key === "m" || e.key === "M") toggleCards();
     else if ((e.key === "t" || e.key === "T") && anyTags) tgb.click();
     else if (e.key === "Escape" && isVR()) vrOff();
   });
@@ -665,6 +665,7 @@
   function arrive(id, arrivalYaw, keepMap) {           /* the point becomes the current one: view, marks, texts, map, address */
     var p = byId[id];
     if (arrivalYaw === undefined && typeof p.yaw === "number") arrivalYaw = p.yaw;   /* entered on its own (list, map, start): look where the point was saved looking */
+    if (st.cur && st.cur !== id) setCard("nav", false);      /* a change of view puts the navigator away */
     st.cur = id; if (arrivalYaw !== undefined) { st.yaw = arrivalYaw; st.pitch = 0; if (gy.on && gy.ev) gy.off = arrivalYaw - gyroYaw(); }
     overlay.innerHTML = ""; marks = [];
     (p.links || []).forEach(function (l) {
@@ -673,7 +674,7 @@
     });
     (p.tags || []).forEach(mkTag);
     if (isVR()) vrBuild();
-    $("pname").textContent = p.name; $("ptext").textContent = p.text || "";
+    $("pname").textContent = p.name; $("ptext").textContent = p.text || ""; $("vhead").hidden = !p.text;
     document.title = T.title + " · " + p.name;
     var nm = mapFor(p, keepMap); if (nm && nm !== curMap) drawMap(nm);
     setActive(id);
@@ -730,6 +731,7 @@
     if (st.busy) return;
     if (canFx()) fx(l.to, l.yaw, true); else show(l.to, l.yaw);
   }
+  var small = window.matchMedia("(max-width:720px),(max-height:480px)");
   var mp = $("map"), ftabs = $("ftabs"), FL = T.floors || [], MAPS = [], curMap = null;
   function hasImg(k) { return IMG[k] !== undefined || (T._src || {})[k] !== undefined; }
   function floorOf(p) { return FL.some(function (f) { return f.id === p.floor; }) ? p.floor : ""; }
@@ -788,7 +790,7 @@
     });
     if (MAPS.length < 2) { ftabs.style.display = "none"; $("mtabs").style.display = "none"; }
     drawMap(MAPS[0]);
-  } else { $("mapwrap").style.display = "none"; ftabs.style.display = "none"; $("mapbtn").hidden = true; }
+  } else { $("mapwrap").style.display = "none"; ftabs.style.display = "none"; }
 
   /* ---------- the map at full screen: it grows from the small map (transform/opacity only, on the GPU) and shrinks back into it ---------- */
   var dims = {};
@@ -822,7 +824,7 @@
     if (st.cur) setActive(st.cur);
   }
   function srcRect() {                                 /* where the map shrinks to / grows from: the small map, else the bar button */
-    var W = window.innerWidth, H = window.innerHeight, els = [mp, $("mapbtn")];
+    var W = window.innerWidth, H = window.innerHeight, els = [mp, $("navbtn")];
     for (var i = 0; i < els.length; i++) {
       var e = els[i]; if (!e || e.offsetParent === null && getComputedStyle(e).position !== "fixed") continue;
       var r = e.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
@@ -885,7 +887,6 @@
   function pickBig(p) {                                /* a point of the big map: it shrinks while the viewer travels there */
     closeBig(); if (p.id !== st.cur) go(p.id, undefined, true);
   }
-  $("mapbtn").addEventListener("click", function () { openBig(this); });
   $("mapexp").addEventListener("click", function () { openBig(this); });
   $("mapclose").addEventListener("click", closeBig);
   mapov.addEventListener("click", function (e) { if (e.target === mapov || e.target.id === "mapbg" || e.target.id === "mapstage" || e.target.id === "maphead") closeBig(); });
@@ -912,6 +913,7 @@
     else (el.requestFullscreen || el.webkitRequestFullscreen || function () {}).call(el);
   }
   $("full").addEventListener("click", toggleFull);
+  if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) $("full").hidden = true;   /* iPhone */
   var anyTags = T.points.some(function (p) { return (p.tags || []).length; }), tgb = $("tagsbtn");
   function setTags(on) {                               /* show/hide all the tags; the choice is remembered in this browser */
     document.body.classList.toggle("notags", !on); tgb.classList.toggle("off", !on); tgb.setAttribute("aria-pressed", String(!on));
@@ -921,11 +923,27 @@
     tgb.hidden = false; tgb.addEventListener("click", function () { setTags(document.body.classList.contains("notags")); });
     var hid = ""; try { hid = localStorage.getItem("visita-notags") || ""; } catch (x) {} if (hid) setTags(false);
   }
-  $("togg").addEventListener("click", function () { document.body.classList.toggle("side-off"); setTimeout(function () { dirty = true; }, 50); });
+  /* the two cards: both open on a large screen; on a phone both folded, and only one at a time */
+  function setCard(name, open) {
+    var cl = document.body.classList; cl.toggle(name + "-off", !open);
+    if (open && small.matches) cl.add((name === "nav" ? "info" : "nav") + "-off");
+    setTimeout(function () { dirty = true; }, 50);
+  }
+  if (small.matches) document.body.classList.add("info-off", "nav-off");
+  $("infobtn").addEventListener("click", function () { setCard("info", true); });
+  $("navbtn").addEventListener("click", function () { setCard("nav", true); });
+  Array.prototype.forEach.call(document.querySelectorAll(".cclose"), function (b) {
+    b.addEventListener("click", function () { setCard(b.dataset.card, false); });
+  });
+  function toggleCards() {
+    var cl = document.body.classList, open = cl.contains("info-off") && cl.contains("nav-off");
+    setCard("info", open); setCard("nav", open);
+  }
 
   /* ---------- gyroscope and Cardboard ---------- */
   var touchy = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
   if (gl && touchy && (window.DeviceOrientationEvent || matchMedia("(pointer:coarse)").matches)) { $("gyro").hidden = false; $("vr").hidden = false; }
+  var phone = touchy && matchMedia("(pointer:coarse)").matches && !/OculusBrowser|Quest|Pico|VisionOS/i.test(navigator.userAgent);   /* a phone has Cardboard, a headset has VR: one button, not both */
   function onOri(e) { if (e.alpha === null || e.beta === null) return; gy.ev = e; if (gy.pending) { gy.pending(); gy.pending = null; } }
   function gyroOn(done) {
     function go() {
@@ -941,7 +959,7 @@
   $("gyro").addEventListener("click", function () { if (gy.on) gyroOff(); else gyroOn(); });
   function vrOn() {
     function enter() {
-      document.body.classList.add("vr", "side-off"); closeTags(); closeLightbox(); vrui.hidden = false; vrBuild(); menuArmed = false; hintUntil = performance.now() + 6000; dirty = true; if (big.open) { big.closing = true; mapov.hidden = true; big.open = big.closing = false; mwrap.classList.remove("lift"); }
+      document.body.classList.add("vr"); closeTags(); closeLightbox(); vrui.hidden = false; vrBuild(); menuArmed = false; hintUntil = performance.now() + 6000; dirty = true; if (big.open) { big.closing = true; mapov.hidden = true; big.open = big.closing = false; mwrap.classList.remove("lift"); }
       var el = document.documentElement; if (el.requestFullscreen) el.requestFullscreen().catch(function () {});
       try { screen.orientation.lock("landscape").catch(function () {}); } catch (x) {}
       try { navigator.wakeLock.request("screen").catch(function () {}); } catch (x) {}
@@ -993,7 +1011,7 @@
       }).then(function (ref) { xr.ref = ref; $("xrbtn").classList.add("act"); s.requestAnimationFrame(xrFrame); });
     }).catch(function (e) { $("msg").textContent = L.vrfail + e.message; });
   }
-  if (gl && navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported("immersive-vr").then(function (ok) {
+  if (gl && !phone && navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported("immersive-vr").then(function (ok) {
     if (ok) { $("xrbtn").hidden = false; $("xrbtn").addEventListener("click", function () { if (xr.s) xr.s.end(); else xrOn(); }); }
   }).catch(function () {});
 

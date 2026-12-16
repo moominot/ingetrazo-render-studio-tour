@@ -55,7 +55,7 @@ def test_viewer_has_a_whitelist_and_safe_links():
 
 def test_page_has_the_fullscreen_map(tmp_path, assets):
     html = _html(tmp_path, assets)
-    for needle in ('id="mapov"', 'id="mapbtn"', 'id="mapexp"', 'id="mapbig"', 'id="mtabs"', 'id="mapclose"', 'role="dialog"'):
+    for needle in ('id="mapov"', 'id="navbtn"', 'id="infobtn"', 'id="mapexp"', 'id="mapbig"', 'id="mtabs"', 'id="mapclose"', 'role="dialog"'):
         assert needle in html
     assert "env(safe-area-inset-top)" in html and "prefers-reduced-motion" in html
     assert "closeBig" in html and '"Escape"' in html and "pickBig" in html

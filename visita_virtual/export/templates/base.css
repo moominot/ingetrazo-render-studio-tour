@@ -72,14 +72,34 @@ body.nogl #pano,body.nogl #marks{display:none}
 #bar button.txt{font-size:12px;font-weight:700}
 #bar button.act{background:var(--accent);color:var(--on-accent)}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-#side{width:var(--side);flex:none;padding:16px;overflow:auto;border-left:1px solid var(--border);background:var(--bg)}
-body.side-off #side{display:none}
+/* two cards over the panorama (information and navigation), bottom right, each closes on its own */
+#side{position:fixed;z-index:20;top:56px;right:10px;bottom:10px;width:var(--side);display:flex;flex-direction:column;justify-content:flex-end;gap:10px;pointer-events:none}
+body.info-off.nav-off #side,body.info-off #infocard,body.nav-off #navcard{display:none}
+.card{pointer-events:auto;box-shadow:0 6px 24px #0006;display:flex;flex-direction:column;min-height:0;overflow:hidden;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius)}
+#infocard{flex:0 1 auto}
+#navcard{flex:0 0 auto;max-height:60%}
+body.info-off #navcard{max-height:100%}
+.chead{display:flex;align-items:flex-start;gap:8px;padding:10px 10px 4px 14px}
+.chead .grow{flex:1;min-width:0}
+.chead h2{margin:8px 0 0}
+.chead .sub{margin:2px 0 0}
+.cbody{overflow:auto;min-height:0;padding:0 14px 12px}
+.cbody #ftabs,.cbody #mapwrap{margin-top:0}
+.cclose{flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer}
+.cclose:hover{background:var(--border);color:var(--fg)}
+.cclose svg{width:18px;height:18px}
+#dock{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));display:flex;gap:8px;z-index:3}
+#dock button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--radius);background:var(--panel);color:var(--fg);cursor:pointer;box-shadow:0 1px 6px #0006}
+#dock button:hover{background:var(--accent);color:var(--on-accent)}
+#dock svg{width:22px;height:22px}
+body:not(.info-off.nav-off) #dock{right:calc(var(--side) + 20px)}
+body:not(.info-off) #infobtn,body:not(.nav-off) #navbtn,body.vr #dock{display:none}
 h1{font-size:20px;margin:0;line-height:1.2}
 h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:18px 0 4px}
 p{margin:6px 0}
 .sub{color:var(--muted);margin:2px 0 10px}
 #ptext:empty,#pinfo:empty,#psub:empty{display:none}
-#ftabs{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0 0}
+#ftabs{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0 8px}
 #ftabs button{border:1px solid var(--border);background:transparent;color:var(--fg);border-radius:var(--radius);padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
 #ftabs button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 #ftabs button[style*="--tc"]::before,#mtabs button[style*="--tc"]::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--tc);margin-right:7px;vertical-align:1px}
@@ -173,10 +193,12 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
 @media(hover:hover){#mapbig .dot:hover span{opacity:1}#mapbig .dot:hover{z-index:3}}
 #mapbig .compass{width:40px;height:40px;font-size:14px;right:12px;top:12px}
 @media(max-height:480px){#maphead{min-height:42px}#mapclose{width:40px;height:40px}#mtabs button{padding:7px 14px}#mapstage{padding:8px 0 2px}}
-@media(max-width:720px){
-  body{flex-direction:column}
-  #side{width:100%;max-height:40%;border-left:0;border-top:1px solid var(--border);padding:12px 14px}
+/* phones: a card takes the width of the screen */
+@media(max-width:720px),(max-height:480px){
+  #side{left:auto;right:8px;bottom:max(8px,env(safe-area-inset-bottom));width:min(440px,calc(100% - 16px))}
+  body:not(.info-off.nav-off) #dock{right:max(10px,env(safe-area-inset-right))}
+  #infocard,#navcard{flex:0 1 auto;min-height:0;max-height:100%;background:var(--bg)}
   h1{font-size:17px}
 }
-@media(pointer:coarse){.ti>i{width:36px;height:36px}.ti>i svg{width:18px;height:18px}#bar button{min-width:44px;height:44px}#mapexp{width:40px;height:40px}#plist button{padding:12px 10px}.link svg{width:56px;height:56px}}
+@media(pointer:coarse){.ti>i{width:36px;height:36px}.ti>i svg{width:18px;height:18px}#bar button{min-width:44px;height:44px}#mapexp{width:40px;height:40px}#plist button{padding:12px 10px}.cclose{width:44px;height:44px}#dock button{width:52px;height:52px}.link svg{width:56px;height:56px}}
 @media(prefers-reduced-motion:reduce){#fade,#marks,.tt,#imgov,#imgov img{transition:none}#mapbig .dot.on::after{animation:none}}

@@ -11,17 +11,20 @@
           vr: "Ulleres de realitat virtual", fullscreen: "Pantalla completa", nogl: "Aquest navegador no pot mostrar el 360° (falta WebGL). Es mostra la imatge plana; fes servir la llista de punts per canviar de vista.",
           nogyro: "Aquest dispositiu no té giroscopi (o no deixa llegir-lo).", gyrodenied: "Permís del giroscopi denegat.", vrfail: "No s'ha pogut entrar en VR: ",
           loading: "Carregant…", loadfail: "No s'ha pogut carregar la imatge.", goto: "Vés a ", map: "Mapa", mapexp: "Amplia el mapa", mapclose: "Tanca el mapa", tags: "Mostra o amaga les etiquetes",
-          vplay: "Reprodueix el vídeo", vopen: "Obre el vídeo en una pestanya nova", vfail: "No s'ha pogut reproduir el vídeo aquí." },
+          vplay: "Reprodueix el vídeo", vopen: "Obre el vídeo en una pestanya nova", vfail: "No s'ha pogut reproduir el vídeo aquí.",
+          vfull: "Pantalla gran", vclose: "Tanca", vrsize: "Mida", vrexit: "Surt", vrhint: "Mira a terra per obrir el menú", vrnovid: "Els vídeos de YouTube i Vimeo no es poden veure amb les ulleres.", vrvideo: "Vídeo", vrpress: "Prem el botó de les ulleres o toca la pantalla" },
     es: { panel: "Panel", view: "Vista", points: "Puntos", gyro: "Giroscopio: mueve el móvil para mirar alrededor", cardboard: "Gafas de cartón (Cardboard): pon el móvil en horizontal",
           vr: "Gafas de realidad virtual", fullscreen: "Pantalla completa", nogl: "Este navegador no puede mostrar el 360° (falta WebGL). Se muestra la imagen plana; usa la lista de puntos para cambiar de vista.",
           nogyro: "Este dispositivo no tiene giroscopio (o no deja leerlo).", gyrodenied: "Permiso del giroscopio denegado.", vrfail: "No se ha podido entrar en VR: ",
           loading: "Cargando…", loadfail: "No se ha podido cargar la imagen.", goto: "Ir a ", map: "Mapa", mapexp: "Ampliar el mapa", mapclose: "Cerrar el mapa", tags: "Mostrar u ocultar las etiquetas",
-          vplay: "Reproducir el vídeo", vopen: "Abrir el vídeo en una pestaña nueva", vfail: "No se ha podido reproducir el vídeo aquí." },
+          vplay: "Reproducir el vídeo", vopen: "Abrir el vídeo en una pestaña nueva", vfail: "No se ha podido reproducir el vídeo aquí.",
+          vfull: "Pantalla grande", vclose: "Cerrar", vrsize: "Tamaño", vrexit: "Salir", vrhint: "Mira al suelo para abrir el menú", vrnovid: "Los vídeos de YouTube y Vimeo no se pueden ver con las gafas.", vrvideo: "Vídeo", vrpress: "Pulsa el botón de las gafas o toca la pantalla" },
     en: { panel: "Panel", view: "View", points: "Points", gyro: "Gyroscope: move your phone to look around", cardboard: "Cardboard headset: put the phone in landscape",
           vr: "Virtual reality headset", fullscreen: "Fullscreen", nogl: "This browser cannot show the 360° view (WebGL is missing). The flat image is shown; use the list of points to change view.",
           nogyro: "This device has no gyroscope (or does not allow reading it).", gyrodenied: "Gyroscope permission denied.", vrfail: "Could not enter VR: ",
           loading: "Loading…", loadfail: "The image could not be loaded.", goto: "Go to ", map: "Map", mapexp: "Enlarge the map", mapclose: "Close the map", tags: "Show or hide the tags",
-          vplay: "Play the video", vopen: "Open the video in a new tab", vfail: "The video could not be played here." }
+          vplay: "Play the video", vopen: "Open the video in a new tab", vfail: "The video could not be played here.",
+          vfull: "Large screen", vclose: "Close", vrsize: "Size", vrexit: "Exit", vrhint: "Look at the floor to open the menu", vrnovid: "YouTube and Vimeo videos cannot be watched in the headset.", vrvideo: "Video", vrpress: "Press the headset button or touch the screen" }
   };
   var L = I18N[T.lang] || I18N.en;
   document.querySelectorAll("[data-i]").forEach(function (e) { e.textContent = L[e.getAttribute("data-i")] || ""; });
@@ -150,25 +153,46 @@
       frame.appendChild(play); box.appendChild(frame);
     }
     var a = document.createElement("a"); a.className = "vlink"; a.href = info.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = text || L.vopen; a.title = L.vopen;
-    var media = null;
+    var media = null, large = null;
+    if (play) {
+      large = document.createElement("button"); large.type = "button"; large.className = "vbig"; large.textContent = "\u2922 " + L.vfull;
+      large.addEventListener("click", function (e) { e.stopPropagation(); var at = media && media.currentTime || 0; reset(); bigVideo(info, text, at); });
+    }
     function reset() { if (media) { if (media.pause) media.pause(); if (media.parentNode) media.parentNode.removeChild(media); media = null; } if (play) play.hidden = false; }
-    box.reset = reset;
+    box.reset = reset; box.info = info;
     if (play) play.addEventListener("click", function () {      /* (the click goes on up: it also opens the tag) */
-      if (info.kind === "file") {
-        media = document.createElement("video"); media.controls = true; media.preload = "metadata"; media.setAttribute("playsinline", ""); media.src = info.url;
-        media.addEventListener("error", function () { reset(); box.classList.add("failed"); a.title = L.vfail; });
-        frame.appendChild(media); play.hidden = true; var pr = media.play(); if (pr && pr.catch) pr.catch(function () {});
-      } else {
-        media = document.createElement("iframe");
-        media.src = (info.kind === "youtube" ? "https://www.youtube-nocookie.com/embed/" + info.id + "?autoplay=1&rel=0&playsinline=1" : "https://player.vimeo.com/video/" + info.id + "?autoplay=1&dnt=1");
-        media.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
-        media.setAttribute("allow", "autoplay; fullscreen; picture-in-picture"); media.setAttribute("allowfullscreen", "");
-        media.setAttribute("referrerpolicy", "strict-origin-when-cross-origin"); media.title = text || L.vplay;
-        frame.appendChild(media); play.hidden = true;
-      }
+      media = player(info, text, function () { reset(); box.classList.add("failed"); a.title = L.vfail; });
+      frame.appendChild(media); play.hidden = true; start(media);
     });
     box.appendChild(a);
+    if (large) box.appendChild(large);
     return box;
+  }
+  function start(m) { if (m.play) { var pr = m.play(); if (pr && pr.catch) pr.catch(function () {}); } }
+  function player(info, text, failed) {
+    var media;
+    if (info.kind === "file") {
+      media = document.createElement("video"); media.controls = true; media.preload = "metadata"; media.setAttribute("playsinline", ""); media.src = info.url;
+      media.addEventListener("error", failed);
+    } else {
+      media = document.createElement("iframe");
+      media.src = (info.kind === "youtube" ? "https://www.youtube-nocookie.com/embed/" + info.id + "?autoplay=1&rel=0&playsinline=1" : "https://player.vimeo.com/video/" + info.id + "?autoplay=1&dnt=1");
+      media.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
+      media.setAttribute("allow", "autoplay; fullscreen; picture-in-picture"); media.setAttribute("allowfullscreen", "");
+      media.setAttribute("referrerpolicy", "strict-origin-when-cross-origin"); media.title = text || L.vplay;
+    }
+    return media;
+  }
+  function bigVideo(info, text, at) {                  /* the video over the darkened page; the background, the cross or Esc closes it */
+    if (lb) return;
+    lb = document.createElement("div"); lb.id = "imgov"; lb.className = "vidov"; lb.setAttribute("role", "dialog"); lb.setAttribute("aria-modal", "true");
+    var box = document.createElement("div"); box.className = "vbox";
+    var x = document.createElement("button"); x.type = "button"; x.className = "vclose"; x.textContent = "\u2715"; x.title = L.vclose; x.setAttribute("aria-label", L.vclose);
+    var media = player(info, text, function () { closeLightbox(); $("msg").textContent = L.vfail; });
+    if (at) media.addEventListener("loadedmetadata", function () { media.currentTime = at; });
+    box.appendChild(media); lb.appendChild(box); lb.appendChild(x); document.body.appendChild(lb); start(media);
+    var me = lb; lb.addEventListener("click", function (e) { if (e.target === me || e.target === x) closeLightbox(); });
+    requestAnimationFrame(function () { if (lb) lb.classList.add("on"); });
   }
   function dimOf(v) { v = parseInt(v, 10); return v > 0 && v < 4000 ? String(v) : ""; }
   function copyClean(src, dst, depth) {
@@ -258,8 +282,8 @@
     var fxo = tr && tr.on ? tr : null, nt = fxo && st.tex[fxo.id] ? fxo : null;
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nt ? st.tex[nt.id] : st.tex[st.cur]);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, st.tex[st.cur]);
-    var b = basis(), vr = isVR(), eyes = vr ? 2 : 1, ew = Math.floor(cv.width / eyes), asp = (w / eyes) / h;
-    var th = Math.tan((vr ? VRFOV : st.fov) * D2R / 2), sx = asp >= 1 ? th : th * asp;
+    var b = basis(), vr = isVR(), eyes = vr ? 2 : 1, ew = Math.floor(cv.width * (vr ? vrs : 1) / eyes), eh = Math.floor(cv.height * (vr ? vrs : 1)), asp = (w / eyes) / h;
+    var th = Math.tan((vr ? VRFOV : st.fov) * D2R / 2) * (vr ? vrs : 1), sx = asp >= 1 ? th : th * asp;
     gl.uniform3fv(U.F, b.f); gl.uniform3fv(U.R, b.r); gl.uniform3fv(U.U, b.u); gl.uniform1i(U.t, 0); gl.uniform1i(U.t2, 1);
     gl.uniform1f(U.A, nt ? 1 : 0);
     if (nt) {                                           /* the arriving panorama is seen looking where we will arrive */
@@ -267,9 +291,11 @@
       gl.uniform3fv(U.F2, b2.f); gl.uniform3fv(U.R2, b2.r); gl.uniform3fv(U.U2, b2.u);
       gl.uniform1f(U.X, nt.x); gl.uniform1f(U.B, nt.b); gl.uniform1f(U.V, nt.v); gl.uniform1f(U.Zo, nt.zo); gl.uniform1f(U.Zn, nt.zn);
     }
-    gl.uniform1f(U.K, vr ? 0.22 : 0.0); gl.uniform2f(U.S, sx, sx / asp); setLinkUniforms(vr);
-    for (var i = 0; i < eyes; i++) { gl.viewport(i * ew, 0, ew, cv.height); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
-    if (vr) gaze(b); else place(b);
+    gl.uniform1f(U.K, vr ? VRK : 0.0); gl.uniform2f(U.S, sx, sx / asp); setLinkUniforms(vr && !vrMenu && !vrCard && !vrVid);
+    if (vr) { gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+    var x0 = vr ? Math.floor(cv.width / 2) - ew : 0, y0 = Math.floor((cv.height - eh) / 2);
+    for (var i = 0; i < eyes; i++) { gl.viewport(x0 + i * ew, y0, ew, eh); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+    if (vr) { vrLayout(b, sx, sx / asp); if (!vrGaze(b)) gaze(b); } else place(b);
   }
   function place(b) {                                  /* screen position of links and tags */
     var w = cv.clientWidth, h = cv.clientHeight, th = Math.tan(st.fov * D2R / 2), asp = w / h, tw = Math.min(260, w * .45);
@@ -301,13 +327,221 @@
   }
   function gaze(b) {
     var l = gazed(b), now = performance.now();
-    if (!l || st.busy) { gz.id = null; reticle.style.setProperty("--p", 0); reticle2.style.setProperty("--p", 0); cap.textContent = cap2.textContent = ""; return; }
+    if (l) aim("1");
+    else if (vrNear >= 70 && (byId[st.cur].links || []).some(function (k) { return dot(dir(k.yaw, linkPitch(k)), b.f) > Math.cos(25 * D2R); })) aim(".45");
+    if (!l || st.busy) { gz.id = null; ring(0, now < hintUntil ? L.vrhint : ""); if (now < hintUntil) dirty = true; return; }
     if (gz.id !== l.to) { gz.id = l.to; gz.t0 = now; }
     var k = Math.min(1, (now - gz.t0) / 1400); reticle.style.setProperty("--p", k); reticle2.style.setProperty("--p", k);
     cap.textContent = cap2.textContent = byId[l.to].name; dirty = true;
     if (k >= 1) { gz.id = null; travel(l); }
   }
   function loop(now) { if (tr) stepTr(now || performance.now()); if (dirty || gy.on || vel[0] || vel[1]) { dirty = false; inertia(); draw(); } requestAnimationFrame(loop); }
+
+  /* ---------- Cardboard: size of the stereo picture, tags and the floor menu. Everything is DOM drawn twice (one box per eye);
+     what is "clicked" is what stays under the centre of the eye (or a tap, the headset's button) ---------- */
+  var VRK = 0.22, vrui = $("vrui"), eyes2 = [$("eyeL"), $("eyeR")], cards = [], vrs = 1;
+  var vg = { key: null, t0: 0, mute: null }, vrCard = null, vrMenu = null, vrTags = [], vrVid = null, menuArmed = false, hintUntil = 0;
+  try { vrs = Math.max(.5, Math.min(1, parseFloat(localStorage.getItem("visita-vrsize")) || 1)); } catch (x) {}
+  function setVrSize(v) { vrs = Math.round(Math.max(.5, Math.min(1, v)) * 100) / 100; try { localStorage.setItem("visita-vrsize", String(vrs)); } catch (x) {} dirty = true; if (vrMenu) fillMenu(); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function pair(node, yaw, pitch) {                    /* the node goes to the left eye, its copy to the right one */
+    var o = { a: node, b: node.cloneNode(true), yaw: yaw, pitch: pitch };
+    eyes2[0].appendChild(o.a); eyes2[1].appendChild(o.b); cards.push(o); return o;
+  }
+  function mirror(o) { var c = o.a.cloneNode(true); eyes2[1].replaceChild(c, o.b); o.b = c; var s = o.a.querySelector(".vrbody"); if (s) c.querySelector(".vrbody").scrollTop = s.scrollTop; }
+  function drop(o) { if (!o) return; [o.a, o.b].forEach(function (n) { if (n.parentNode) n.parentNode.removeChild(n); }); cards.splice(cards.indexOf(o), 1); }
+  function vrClear() { stopVideo(); cards.slice().forEach(drop); vrCard = vrMenu = null; vrTags = []; vg.key = vg.mute = null; }
+  function vrBuild() {                                 /* the tags of the current point */
+    vrClear(); if (!st.cur) return;
+    (byId[st.cur].tags || []).forEach(function (g, i) {
+      var n = el("div", "vrtag"); n.innerHTML = g.icon && ICONS[g.icon] ? "<svg viewBox='0 0 24 24'><path fill-rule='evenodd' d='" + ICONS[g.icon] + "'/></svg>" : "";
+      n.dataset.k = "tag:" + i; var o = pair(n, g.yaw, g.pitch); o.g = g; vrTags.push(o);
+    });
+  }
+  function btn(key, text, cls) { var b = el("div", "vrbtn" + (cls ? " " + cls : ""), text); b.dataset.k = key; return b; }
+  function openCard(o) {                               /* the whole text of a tag, fixed in the world where the tag is */
+    if (vrCard) drop(vrCard);
+    var box = el("div", "vrcard"), body = el("div", "vrbody tb"), g = o.g;
+    if (typeof g.html === "string" && g.html.trim()) body.appendChild(cleanHtml(g.html)); else { body.className += " plain"; body.textContent = String(g.text || ""); }
+    var files = [];                                     /* a video file can be drawn for both eyes; a YouTube or Vimeo player cannot be copied */
+    Array.prototype.forEach.call(body.querySelectorAll(".vid"), function (v) {
+      if (v.info.kind === "file") files.push(v.info); else v.appendChild(el("div", "vrnote", L.vrnovid));
+    });
+    if (!body.textContent.trim() && !body.querySelector("img") && !files.length) return;
+    var row = el("div", "vrrow"); row.appendChild(btn("up", "\u25b2")); row.appendChild(btn("close", "\u2715")); row.appendChild(btn("down", "\u25bc"));
+    files.forEach(function (f, i) { row.appendChild(btn("video:" + i, "\u25b6 " + L.vrvideo + (files.length > 1 ? " " + (i + 1) : ""))); });
+    box.appendChild(body); box.appendChild(row); vrCard = pair(box, o.yaw, o.pitch); vrCard.from = o.a.dataset.k; vrCard.files = files;
+  }
+  function openVideo(info, from) {                      /* one player (one sound), its picture painted once per eye, in front of where one looks */
+    stopVideo(); if (vrCard) { drop(vrCard); vrCard = null; }
+    var v = document.createElement("video"); v.setAttribute("playsinline", ""); v.preload = "auto"; v.className = "vrsource"; v.src = info.url;
+    var box = el("div", "vrcard vrvideo"), row = el("div", "vrrow");
+    row.appendChild(btn("play", "\u25b6")); row.appendChild(btn("back", "\u21ba 10 s")); row.appendChild(btn("vclose", "\u2715"));
+    box.appendChild(el("canvas")); box.appendChild(row); box.appendChild(el("div", "vrnote"));
+    document.body.appendChild(v); var me = vrVid = { v: v, from: from, card: pair(box, st.yaw, st.pitch) };
+    function says(label, note) {                        /* the play button and the line under it, in both eyes */
+      if (vrVid !== me) return;
+      [me.card.a, me.card.b].forEach(function (n) { n.querySelector("[data-k=play]").textContent = label; n.querySelector(".vrnote").textContent = note; });
+    }
+    v.addEventListener("playing", function () { says("\u275a\u275a", ""); });
+    v.addEventListener("pause", function () { says("\u25b6", ""); });
+    v.addEventListener("error", function () { says("\u25b6", L.vfail); });
+    me.says = says; playVideo();
+  }
+  function playVideo() {                                /* some phones only start a film with sound from a touch */
+    var me = vrVid, pr = me.v.play();
+    if (pr && pr.catch) pr.catch(function (e) { if (e && e.name === "NotAllowedError") me.says("\u25b6", L.vrpress); });
+  }
+  function stopVideo() {
+    var me = vrVid; if (!me) return; vrVid = null; me.v.pause(); me.v.removeAttribute("src"); me.v.load();
+    if (me.v.parentNode) me.v.parentNode.removeChild(me.v); drop(me.card);
+  }
+  function paintVideo(ew, eh) {
+    var v = vrVid.v, asp = v.videoWidth ? v.videoWidth / v.videoHeight : 16 / 9, w = Math.round(Math.min(ew * .85, eh * .6 * asp)), h = Math.round(w / asp);
+    [vrVid.card.a, vrVid.card.b].forEach(function (n) {
+      var c = n.querySelector("canvas"); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      if (v.readyState >= 2) c.getContext("2d").drawImage(v, 0, 0, w, h);
+    });
+  }
+  function zonesVr() {                                 /* what the menu can show: each map, or without maps the zones (or all the points) */
+    if (MAPS.length) return MAPS.map(function (m) { return { name: m.name && m.name !== "\u00b7" ? m.name : T.title, map: m, points: T.points.filter(function (p) { return posOn(p, m); }), color: colorOf(m.floor) }; });
+    if (FL.length) return FL.map(function (f) { return { name: f.name, points: T.points.filter(function (p) { return floorOf(p) === f.id; }), color: f.color }; });
+    return [{ name: T.title, points: T.points }];
+  }
+  function openMenu(yaw) {
+    var Z = zonesVr(), p = byId[st.cur], cur = 0;
+    var here = Z.filter(function (z) { return z.points.indexOf(p) >= 0; });
+    cur = Math.max(0, Z.indexOf(here.filter(function (z) { return !z.map || z.map.floor === floorOf(p); })[0] || here[0]));
+    stopVideo(); if (vrCard) { drop(vrCard); vrCard = null; }
+    vrMenu = pair(el("div", "vrcard vrmenu"), yaw, -66); vrMenu.zone = cur; vrMenu.page = 0; fillMenu();
+  }
+  function fillMenu() {
+    var box = vrMenu.a, Z = zonesVr(), z = Z[vrMenu.zone] || Z[0]; box.innerHTML = "";
+    var row = el("div", "vrrow"); row.appendChild(btn("smaller", "\u2212")); row.appendChild(el("span", "vrsize", L.vrsize + " " + Math.round(vrs * 100) + " %"));
+    row.appendChild(btn("bigger", "+")); row.appendChild(btn("exit", L.vrexit)); box.appendChild(row);
+    if (Z.length > 1) {
+      var tabs = el("div", "vrrow");
+      Z.forEach(function (x, i) { var b = btn("zone:" + i, x.name, i === vrMenu.zone ? "on" : ""); if (x.color) b.style.borderColor = x.color; tabs.appendChild(b); });
+      box.appendChild(tabs);
+    }
+    if (z.map) {
+      var m = z.map, mb = el("div", "vrmap");
+      z.points.forEach(function (q) {
+        var xy = posOn(q, m), d = el("div", "vrdot" + (q.id === st.cur ? " on" : "")); d.dataset.k = "go:" + q.id; d.style.left = (xy[0] * 100) + "%"; d.style.top = (xy[1] * 100) + "%";
+        var c = colorOf(floorOf(q)); if (c) d.style.setProperty("--dc", c); d.appendChild(el("span", "", q.name)); mb.appendChild(d);
+      });
+      box.appendChild(mb);
+      getSrc(m.key, function (src) { if (src && vrMenu && vrMenu.a === box && mb.parentNode === box) { mb.style.backgroundImage = "url(" + src + ")"; mirror(vrMenu); } });
+      mapDims(m, function (asp) { if (vrMenu && mb.parentNode === box) { mb.dataset.asp = asp; dirty = true; } });
+    } else {                                           /* no map: the names, six at a time */
+      var list = el("div", "vrlist"), n = 6, from = vrMenu.page * n;
+      z.points.slice(from, from + n).forEach(function (q) { list.appendChild(btn("go:" + q.id, q.name, q.id === st.cur ? "on" : "")); });
+      if (z.points.length > n) list.appendChild(btn("more", "\u2026"));
+      box.appendChild(list);
+    }
+    mirror(vrMenu); dirty = true;
+  }
+  function vrAct(key) {
+    var i = key.indexOf(":"), k = i < 0 ? key : key.slice(0, i), v = i < 0 ? "" : key.slice(i + 1);
+    if (k === "tag") openCard(vrTags[+v]);
+    else if (k === "video") openVideo(vrCard.files[+v], vrCard.from);
+    else if (k === "play") { if (vrVid.v.paused) playVideo(); else vrVid.v.pause(); }
+    else if (k === "back") vrVid.v.currentTime = Math.max(0, vrVid.v.currentTime - 10);
+    else if (k === "vclose") { vg.mute = vrVid.from; stopVideo(); }
+    else if (k === "close") { vg.mute = vrCard && vrCard.from; drop(vrCard); vrCard = null; }
+    else if (k === "up" || k === "down") { var s = vrCard.a.querySelector(".vrbody"); s.scrollTop += (k === "up" ? -.7 : .7) * s.clientHeight; mirror(vrCard); }
+    else if (k === "smaller") setVrSize(vrs - .04);
+    else if (k === "bigger") setVrSize(vrs + .04);
+    else if (k === "exit") { vrOff(); if (document.fullscreenElement) document.exitFullscreen(); }
+    else if (k === "zone") { vrMenu.zone = +v; vrMenu.page = 0; fillMenu(); }
+    else if (k === "more") { var z = zonesVr()[vrMenu.zone]; vrMenu.page = (vrMenu.page + 1) % Math.ceil(z.points.length / 6); fillMenu(); }
+    else if (k === "go") { drop(vrMenu); vrMenu = null; if (v !== st.cur) show(v); }
+    dirty = true;
+  }
+  function vrLayout(b, sx, sy) {                        /* place the two eye boxes and what is in them */
+    var w = cv.clientWidth, h = cv.clientHeight, ew = w * vrs / 2, eh = h * vrs;
+    document.body.style.setProperty("--vrq", (ew / 2) + "px");
+    eyes2.forEach(function (e, i) { e.style.width = ew + "px"; e.style.height = eh + "px"; e.style.left = (w / 2 - ew + i * ew) + "px"; e.style.top = ((h - eh) / 2) + "px"; e.style.setProperty("--ew", ew + "px"); e.style.setProperty("--eh", eh + "px"); });
+    if (menuArmed && !vrMenu && !vrVid && st.pitch < -52 && !st.busy) { menuArmed = false; openMenu(st.yaw); }
+    if (st.pitch > -35) menuArmed = true;
+    if (vrMenu && (st.pitch > -22 || dot(dir(vrMenu.yaw, vrMenu.pitch), b.f) < Math.cos(58 * D2R))) { drop(vrMenu); vrMenu = null; }
+    if (vrCard && dot(dir(vrCard.yaw, vrCard.pitch), b.f) < Math.cos(70 * D2R)) { drop(vrCard); vrCard = null; }
+    if (vrVid && dot(dir(vrVid.card.yaw, vrVid.card.pitch), b.f) < Math.cos(80 * D2R)) stopVideo();
+    vrui.classList.toggle("over", !!(vrMenu || vrCard || vrVid));
+    cards.forEach(function (o) {
+      var d = dir(o.yaw, o.pitch), z = dot(d, b.f), shown = z > .2, qx = 0, qy = 0;
+      if (shown) {                                      /* the inverse of the lens correction of the shader */
+        var wx = dot(d, b.r) / z / sx, wy = dot(d, b.u) / z / sy, k = 1;
+        qx = wx; qy = wy; for (var i = 0; i < 6; i++) { k = 1 + VRK * (qx * qx + qy * qy); qx = (qx + wx / k) / 2; qy = (qy + wy / k) / 2; }
+      }
+      [o.a, o.b].forEach(function (n) {
+        n.style.display = shown ? "" : "none"; n.style.left = ((qx + 1) / 2 * ew) + "px"; n.style.top = ((1 - qy) / 2 * eh) + "px";
+        var mb = n.querySelector(".vrmap"); if (mb) { var asp = +o.a.querySelector(".vrmap").dataset.asp || 1.5, mw = Math.min(ew * .8, eh * .55 * asp); mb.style.width = mw + "px"; mb.style.height = (mw / asp) + "px"; }
+      });
+    });
+    if (vrVid) paintVideo(ew, eh);
+  }
+  var vrNear = 1e9;                                     /* pixels from the centre to the closest thing that can be clicked */
+  function vrTarget() {                                 /* what is under the centre of the left eye */
+    var r = eyes2[0].getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, best = null, bd = 1e9, top = vrVid ? vrVid.card : vrMenu || vrCard;
+    vrNear = 1e9;
+    (top ? [top.a] : vrTags.map(function (o) { return o.a; })).forEach(function (root) {
+      var list = root.dataset.k ? [root] : root.querySelectorAll("[data-k]");
+      Array.prototype.forEach.call(list, function (n) {
+        var q = n.getBoundingClientRect(), pad = n.classList.contains("vrdot") || n.classList.contains("vrtag") ? 10 : 0;
+        if (q.width) vrNear = Math.min(vrNear, Math.hypot(Math.max(q.left - x, 0, x - q.right), Math.max(q.top - y, 0, y - q.bottom)));
+        if (!q.width || x < q.left - pad || x > q.right + pad || y < q.top - pad || y > q.bottom + pad) return;
+        var d = Math.hypot(x - (q.left + q.right) / 2, y - (q.top + q.bottom) / 2); if (d < bd) { bd = d; best = n.dataset.k; }
+      });
+    });
+    return best;
+  }
+  function vrHot(key) {
+    cards.forEach(function (o) { [o.a, o.b].forEach(function (root) {
+      (root.dataset.k ? [root] : Array.prototype.slice.call(root.querySelectorAll("[data-k]"))).forEach(function (n) { n.classList.toggle("hot", n.dataset.k === key); });
+    }); });
+  }
+  /* the dot is only there when there is something to click: see-through when it is close, solid when it is on it */
+  function aim(o) { reticle.style.opacity = reticle2.style.opacity = o; }
+  function ring(p, text) { reticle.style.setProperty("--p", p); reticle2.style.setProperty("--p", p); cap.textContent = cap2.textContent = text || ""; }
+  var sc = { dir: 0, t0: 0, last: 0, at: 0, el: null };
+  function vrScroll() {                                 /* the text of a card follows the head: its lower part moves it on, its upper part back, the middle stays still */
+    if (!vrCard) return false;
+    var a = vrCard.a.querySelector(".vrbody"), max = a.scrollHeight - a.clientHeight, now = performance.now(), dt = Math.min(.1, (now - sc.last) / 1000);
+    sc.last = now; if (sc.el !== a) { sc.el = a; sc.dir = 0; }
+    if (max <= 1) return false;
+    var r = eyes2[0].getBoundingClientRect(), q = a.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, z = q.height * .32, d = 0, k = 0;
+    if (x >= q.left && x <= q.right && y >= q.top && y <= q.bottom) {
+      if (y > q.bottom - z) { d = 1; k = (y - q.bottom + z) / z; } else if (y < q.top + z) { d = -1; k = (q.top + z - y) / z; }
+    }
+    if (d !== sc.dir) { sc.dir = d; sc.t0 = now; sc.at = a.scrollTop; }
+    else if (d && now - sc.t0 > 350) {                  /* a moment's wait: crossing the text on the way to a button does not move it */
+      sc.at = Math.max(0, Math.min(max, sc.at + d * (25 + 110 * k) * dt));
+      [vrCard.a, vrCard.b].forEach(function (n) { n.querySelector(".vrbody").scrollTop = sc.at; });
+    }
+    [vrCard.a, vrCard.b].forEach(function (n) { var t = n.querySelector(".vrbody"); t.classList.toggle("above", a.scrollTop > 1); t.classList.toggle("below", a.scrollTop < max - 1); });
+    return true;
+  }
+  function vrGaze(b) {                                  /* true: the menu, a card or a tag takes the look (the arrows wait) */
+    var key = vrTarget(), now = performance.now();
+    if (vg.mute && key !== vg.mute) vg.mute = null;
+    if (key === vg.mute) key = null;
+    vrHot(key);
+    var reading = vrScroll();                           /* over a long text the dot stays, see-through: it is what drives it */
+    aim(key ? "1" : vrNear < 70 || (reading && sc.dir) ? ".45" : "0");
+    if (!key || st.busy) { vg.key = null; if (vrMenu || vrCard || vrVid) { ring(0, ""); gz.id = null; dirty = true; return true; } return false; }
+    if (vg.key !== key) { vg.key = key; vg.t0 = now; }
+    var k = Math.min(1, (now - vg.t0) / 1200); ring(k, ""); gz.id = null; dirty = true;
+    if (k >= 1) { vg.t0 = now + (/^(tag:|video:|play$)/.test(key) ? 1e9 : 0);   /* these ones once per look */ vrAct(key); }
+    return true;
+  }
+  function vrTap() {                                    /* the headset's button or a finger: what is looked at, at once */
+    var key = vrTarget();
+    if (key) { vrAct(key); vg.key = null; return; }
+    if (vrVid) { vrAct("play"); return; }
+    if (vrMenu || vrCard) return;
+    var l = gazed(basis()); if (l) travel(l);
+  }
 
   /* ---------- mouse, touch (drag + pinch), wheel, keyboard ---------- */
   var ptrs = {}, pinchD = 0, vel = [0, 0], lastT = 0;
@@ -354,6 +588,7 @@
     if (lb) { if (e.key === "Escape") { closeLightbox(); e.preventDefault(); } return; }
     if (big.open) { if (e.key === "Escape") { closeBig(); e.preventDefault(); } return; }   /* the full-screen map owns the keyboard */
     var k = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[e.key];
+    if (isVR() && (e.key === "+" || e.key === "=" || e.key === "-")) { setVrSize(vrs + (e.key === "-" ? -.04 : .04)); return; }
     if (k) { st.yaw += k[0]; st.pitch += k[1]; clampv(); dirty = true; e.preventDefault(); return; }
     if (e.key === "+" || e.key === "=" || e.key === "PageUp") { st.fov -= 5; clampv(); dirty = true; }
     else if (e.key === "-" || e.key === "PageDown") { st.fov += 5; clampv(); dirty = true; }
@@ -403,6 +638,7 @@
   }
   function closeLightbox() {
     var o = lb; if (!o) return; lb = null; o.classList.remove("on");
+    Array.prototype.forEach.call(o.querySelectorAll("video,iframe"), function (m) { if (m.pause) m.pause(); m.parentNode.removeChild(m); });
     setTimeout(function () { if (o.parentNode) o.parentNode.removeChild(o); }, reduced() ? 0 : 260);
   }
   function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
@@ -436,6 +672,7 @@
       mk("link", "<svg viewBox='0 0 24 24'><path d='M12 3l9 17-9-5-9 5z'/></svg><span>" + esc(q.name) + "</span>", l.yaw, linkPitch(l), function () { travel(l); }, L.goto + q.name);
     });
     (p.tags || []).forEach(mkTag);
+    if (isVR()) vrBuild();
     $("pname").textContent = p.name; $("ptext").textContent = p.text || "";
     document.title = T.title + " · " + p.name;
     var nm = mapFor(p, keepMap); if (nm && nm !== curMap) drawMap(nm);
@@ -606,7 +843,7 @@
   }
   function openBig(opener) {
     if (!MAPS.length || big.open || isVR() || !st.cur) return;
-    var m = mapFor(byId[st.cur], false) || curMap; if (m !== curMap) drawMap(m);
+    if (!curMap) drawMap(mapFor(byId[st.cur], false) || MAPS[0]);                 /* the tab that is chosen, even if it is not the view's zone */
     big.open = true; big.closing = false; big.opener = opener || document.activeElement;
     mapov.hidden = false; mapov.classList.add("pre"); mapov.classList.remove("closing");
     renderBig();
@@ -704,17 +941,17 @@
   $("gyro").addEventListener("click", function () { if (gy.on) gyroOff(); else gyroOn(); });
   function vrOn() {
     function enter() {
-      document.body.classList.add("vr", "side-off"); dirty = true; if (big.open) { big.closing = true; mapov.hidden = true; big.open = big.closing = false; mwrap.classList.remove("lift"); }
+      document.body.classList.add("vr", "side-off"); closeTags(); closeLightbox(); vrui.hidden = false; vrBuild(); menuArmed = false; hintUntil = performance.now() + 6000; dirty = true; if (big.open) { big.closing = true; mapov.hidden = true; big.open = big.closing = false; mwrap.classList.remove("lift"); }
       var el = document.documentElement; if (el.requestFullscreen) el.requestFullscreen().catch(function () {});
       try { screen.orientation.lock("landscape").catch(function () {}); } catch (x) {}
       try { navigator.wakeLock.request("screen").catch(function () {}); } catch (x) {}
     }
     if (gy.on) enter(); else gyroOn(function (ok) { if (ok) enter(); });
   }
-  function vrOff() { document.body.classList.remove("vr"); try { screen.orientation.unlock(); } catch (x) {} dirty = true; }
+  function vrOff() { document.body.classList.remove("vr"); vrClear(); vrui.hidden = true; ring(0, ""); aim(""); try { screen.orientation.unlock(); } catch (x) {} dirty = true; }
   $("vr").addEventListener("click", function () { if (isVR()) vrOff(); else vrOn(); });
   document.addEventListener("fullscreenchange", function () { if (!document.fullscreenElement && isVR()) vrOff(); });
-  cv.addEventListener("click", function () { if (isVR() && st.cur) { var l = gazed(basis()); if (l) travel(l); } });
+  cv.addEventListener("click", function () { if (isVR() && st.cur) vrTap(); });
 
   /* ---------- WebXR (Quest and similar): the button only appears if a headset is detected ---------- */
   var xr = { s: null, ref: null, layer: null, off: 0 };
@@ -760,7 +997,7 @@
     if (ok) { $("xrbtn").hidden = false; $("xrbtn").addEventListener("click", function () { if (xr.s) xr.s.end(); else xrOn(); }); }
   }).catch(function () {});
 
-  window.TOURTEST = { gyroOn: gyroOn, vrOn: vrOn, vrOff: vrOff, onOri: onOri, gy: gy, show: show, go: go, closeLightbox: closeLightbox, clean: function (h) { var d = document.createElement("div"); d.appendChild(cleanHtml(h)); return d.innerHTML; }, openMap: openBig, closeMap: closeBig, big: big };
+  window.TOURTEST = { gyroOn: gyroOn, vrOn: vrOn, vrOff: vrOff, onOri: onOri, gy: gy, show: show, go: go, closeLightbox: closeLightbox, clean: function (h) { var d = document.createElement("div"); d.appendChild(cleanHtml(h)); return d.innerHTML; }, openMap: openBig, closeMap: closeBig, big: big, vr: { size: setVrSize, tap: vrTap, act: vrAct, state: function () { return { size: vrs, menu: !!vrMenu, card: !!vrCard, video: vrVid ? { paused: vrVid.v.paused, t: +vrVid.v.currentTime.toFixed(1) } : null, tags: vrTags.length, target: vrTarget() }; } } };
   var hash = ""; try { hash = decodeURIComponent(location.hash.slice(1)); } catch (x) {}
   var startId = byId[hash] ? hash : (byId[T.start] ? T.start : T.points[0].id);
   show(startId, byId[hash] || !T.start_yaw ? undefined : T.start_yaw, true);

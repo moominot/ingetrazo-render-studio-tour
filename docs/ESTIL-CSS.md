@@ -56,6 +56,8 @@ Són els ids i classes del visor; es mantenen estables (un canvi trencaria els t
 | `#stage`, `#pano` | l'escena i el llenç del pano |
 | `#bar`, `#bar b`, `#bar button`, `#bar button.act` | barra superior, nom del punt, botons |
 | `.link`, `.link svg`, `.link span` | fletxa d'enllaç a terra i el seu nom |
+| `.vbig`, `#imgov.vidov`, `.vbox`, `.vclose` | botó «Pantalla gran» d'un vídeo, capa enfosquida, marc del vídeo i creu |
+| `.eye`, `.vrtag`, `.vrcard`, `.vrbody`, `.vrmenu`, `.vrbtn`, `.vrvideo`, `.vrmap`, `.vrdot` (`.hot` = el que es mira) | Cardboard: caixa de cada ull, etiqueta, targeta amb el text, menú de terra, botons, mapa i punts |
 | `.tag`, `.ti > i`, `.tt`, `.tb` | etiqueta: la icona (`.ti > i`), el globus (`.tt`) i el seu contingut (`.tb`); `.tag.open` = oberta |
 | `.tb h3`, `.tb h4`, `.tb p`, `.tb ul`, `.tb ol`, `.tb a`, `.tb img` | contingut de text ric de l'etiqueta |
 | `.vid`, `.vframe`, `.vplay`, `.vlink` | vídeos enllaçats d'una etiqueta |

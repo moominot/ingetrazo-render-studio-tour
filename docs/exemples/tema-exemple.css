@@ -4,7 +4,7 @@
 
 /* 1. The variables: this alone re-colours the whole page. */
 :root{
-  --bg:#ece4d3;            /* side panel and page: travertine */
+  --bg:#ece4d3;            /* cards and page: travertine */
   --fg:#2a241b;            /* text */
   --muted:#7a6d58;         /* secondary text */
   --accent:#c9831c;        /* onyx gold: arrows, dots, active buttons */
@@ -13,13 +13,13 @@
   --border:#7a6d5840;
   --radius:2px;            /* square, like the building */
   --font:Georgia,"Times New Roman",serif;
-  --side:340px;
+  --side:340px;            /* width of the cards */
 }
 
 /* 2. A few touches on the stable selectors (all optional). */
 h1{font-weight:400;letter-spacing:.02em}
 h2{letter-spacing:.14em}
-#side{border-left:3px solid var(--accent)}
+.card{border-left:3px solid var(--accent)}
 #bar b{font-style:italic}
 .link span{border-radius:2px;text-transform:uppercase;letter-spacing:.08em;font-size:11px}
 .ti>i{border-radius:2px;border-color:var(--bg)}

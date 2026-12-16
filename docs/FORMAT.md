@@ -26,7 +26,7 @@ El manifest és un JSON que descriu la visita. `visita_virtual.export.build.buil
 |---|---|---|---|
 | `title` | text | **sí** | Títol del projecte (també `<title>` de la pàgina). |
 | `lang` | `"ca"`, `"es"`, `"en"` | no (def. `en`) | Idioma dels textos **del visor** (botons, llistes). Els textos de l'usuari van tal com els escriu. |
-| `subtitle`, `info` | text | no | Sota el títol, al panell lateral. |
+| `subtitle`, `info` | text | no | Sota el títol, a la targeta d'informació. |
 | `start` | id de punt | no | Punt inicial (def. el primer). Un `#id` a l'adreça de l'HTML també l'obre (enllaç directe). |
 | `start_yaw` | graus | no | Orientació inicial del primer punt. |
 | `map` | `{"image": true, "north": graus}` | no | Si és present, cal l'asset `"__map"`. `north` (opcional): mostra una brúixola «N» girada aquests graus (horari, 0 = amunt a la imatge). `true` també s'accepta. |
@@ -40,7 +40,7 @@ El manifest és un JSON que descriu la visita. `visita_virtual.export.build.buil
 |---|---|---|---|
 | `id` | text | **sí** | Únic. Clau dels `assets` i dels enllaços. |
 | `name` | text | no (def. `id`) | Nom visible (barra, mapa, fletxes). |
-| `text` | text | no | Text de la vista (panell lateral). |
+| `text` | text | no | Text de la vista (targeta d'informació). |
 | `yaw` | graus | no | Cap on mira el visor en entrar al punt **sense** enllaç (llista, mapa, inici, enllaç directe `#id`): la direcció de la càmera desada del punt (0 = +Y, horari des de dalt). En viatjar per un enllaç mana el `yaw` de l'enllaç. Sense `yaw`, el visor manté l'orientació actual (com abans). `start_yaw` encara mana en el primer punt. |
 | `floor` | id de planta | no | La planta del punt (ha d'existir a `floors`). El `map` del punt és sobre la imatge del mapa d'aquesta planta. |
 | `map` | `[x, y]` | no | Primera versió: posició sobre el mapa de la seva planta (o l'únic `map`), **normalitzada 0..1** (0,0 = cantonada superior esquerra). Sense `map` ni `pos` el punt no surt al mapa però sí a la llista. |
@@ -128,7 +128,7 @@ Tot l'aspecte surt de variables a `:root`:
 
 | Variable | Què és | Clar per defecte |
 |---|---|---|
-| `--bg` | fons del panell lateral i de la pàgina | `#f4f2ee` |
+| `--bg` | fons de la pàgina i de les targetes al mòbil | `#f4f2ee` |
 | `--fg` | color del text | `#24211d` |
 | `--muted` | text secundari (subtítol, encapçalaments) | `#6f6a63` |
 | `--accent` | color destacat: fletxes, punts del mapa, botons actius | `#b4521e` |
@@ -137,7 +137,7 @@ Tot l'aspecte surt de variables a `:root`:
 | `--border` | línies divisòries | `#8883` |
 | `--radius` | arrodoniment | `10px` |
 | `--font` | tipus de lletra | `system-ui, …` |
-| `--side` | amplada del panell lateral | `300px` |
+| `--side` | amplada de les targetes | `300px` |
 
 Exemple de tema propi (`mi-tema.css`):
 
@@ -146,7 +146,7 @@ Exemple de tema propi (`mi-tema.css`):
        --panel:#14382af0; --radius:4px; --font:Georgia,serif; --side:340px }
 ```
 
-Els ids principals que es poden retocar amb CSS: `#side`, `#bar`, `#map`, `.dot`, `.link`, `.tag`, `#plist`. La llista completa de selectors, com s'aplica un CSS propi i com fer un tema nou: `docs/ESTIL-CSS.md` (exemple: `docs/exemples/tema-exemple.css`). Una visita de mostra (2 zones, mapes, etiquetes riques i vídeo): `docs/exemples/pavello-mies/pavello-mies.html`.
+Els ids principals que es poden retocar amb CSS: `.card`, `#bar`, `#map`, `.dot`, `.link`, `.tag`, `#plist`. La llista completa de selectors, com s'aplica un CSS propi i com fer un tema nou: `docs/ESTIL-CSS.md` (exemple: `docs/exemples/tema-exemple.css`). Una visita de mostra (2 zones, mapes, etiquetes riques i vídeo): `docs/exemples/pavello-mies/pavello-mies.html`.
 
 ## 6. Visor
 

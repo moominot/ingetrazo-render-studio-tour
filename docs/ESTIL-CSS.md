@@ -28,7 +28,7 @@ Es redefineixen a `:root`. Tot el visor les fa servir; amb elles soles ja es can
 
 | Variable | Què és | Clar | Fosc |
 |---|---|---|---|
-| `--bg` | fons del panell lateral i de la pàgina | `#f4f2ee` | `#16181c` |
+| `--bg` | fons de la pàgina i de les targetes al mòbil | `#f4f2ee` | `#16181c` |
 | `--fg` | color del text | `#24211d` | `#e9e7e2` |
 | `--muted` | text secundari (subtítol, encapçalaments) | `#6f6a63` | `#9a978f` |
 | `--accent` | color destacat: fletxes, punts del mapa, icones d'etiqueta, botons actius | `#b4521e` | `#e08a4b` |
@@ -37,7 +37,7 @@ Es redefineixen a `:root`. Tot el visor les fa servir; amb elles soles ja es can
 | `--border` | línies divisòries | `#8883` | `#8883` |
 | `--radius` | arrodoniment de botons, targetes i etiquetes | `10px` | `10px` |
 | `--font` | tipus de lletra (només tipus del sistema, o un `@font-face` amb `data:`) | `system-ui, "Segoe UI", Roboto, sans-serif` | idem |
-| `--side` | amplada del panell lateral (en pantalles estretes passa a ser a baix, ocupant tot l'ample) | `300px` | `300px` |
+| `--side` | amplada de les targetes d'informació i navegació (en pantalles petites ocupen tot l'ample) | `300px` | `300px` |
 
 Dues variables més les **posa el visor** (no les redefineixis): `--tc` (color d'una zona, a les pestanyes) i `--dc` (color d'un punt del mapa); venen del color de cada zona que has triat al tauler. Les etiquetes fan servir també `--tw` i `--sh` (amplada i desplaçament, calculats pel visor).
 
@@ -47,7 +47,9 @@ Són els ids i classes del visor; es mantenen estables (un canvi trencaria els t
 
 | Selector | Què és |
 |---|---|
-| `#side` | panell lateral (títol, subtítol, mapa, text, llista de punts) |
+| `#side` | columna invisible, sobre el pano, que col·loca les dues targetes a baix a la dreta |
+| `.card`, `#infocard`, `#navcard`, `.chead`, `.cbody`, `.cclose` | les targetes d'informació i de navegació: capçalera, cos i creu de tancar (des de la 0.4.0) |
+| `#dock`, `#infobtn`, `#navbtn` | les icones per tornar a obrir una targeta tancada |
 | `h1`, `.sub`, `#pinfo`, `h2`, `#ptext` | títol, subtítol, informació del projecte, encapçalaments, text del punt |
 | `#ftabs`, `#ftabs button`, `#ftabs button.on` | pestanyes de zona (`.on` = activa) |
 | `#mapwrap`, `#map`, `#mapexp`, `.compass` | mapa petit, botó d'ampliar, brúixola |
@@ -63,7 +65,7 @@ Són els ids i classes del visor; es mantenen estables (un canvi trencaria els t
 | `.vid`, `.vframe`, `.vplay`, `.vlink` | vídeos enllaçats d'una etiqueta |
 | `#mapov`, `#mtabs`, `#mtabs button`, `#mapbig`, `#mapclose` | mapa a pantalla completa |
 | `#msg` | missatge sobre el pano |
-| `body.side-off`, `body.nogl`, `body.notags`, `body.vr` | estats del visor (panell amagat, sense WebGL, etiquetes amagades, VR) |
+| `body.info-off`, `body.nav-off`, `body.nogl`, `body.notags`, `body.vr` | estats del visor (targeta tancada, sense WebGL, etiquetes amagades, VR) |
 
 Consells: les mides de les icones d'etiqueta o de les fletxes es canvien amb `.ti>i{width:…}` o `.link svg{width:…}`; per amagar el nom de les fletxes, `.link span{display:none}`. El visor no té cap enllaç extern; no hi posis `@import` ni `url(http…)`: la visita deixaria de funcionar sense connexió i faria peticions de xarxa (el visor ho evita a propòsit).
 
@@ -74,11 +76,11 @@ Consells: les mides de les icones d'etiqueta o de les fletxes es canvien amb `.t
        --panel:#14382af0; --radius:4px; --font:Georgia,serif; --side:340px }
 ```
 
-Desat com `el-meu-tema.css` i triat com a «CSS propi», la visita és verda, amb lletra amb serifa i el panell una mica més ample.
+Desat com `el-meu-tema.css` i triat com a «CSS propi», la visita és verda, amb lletra amb serifa i les targetes una mica més amples.
 
 ## 5. Un exemple complet
 
-[`docs/exemples/tema-exemple.css`](exemples/tema-exemple.css) és un tema real, «travertí i ònix», que es pot provar tal qual: les variables més uns retocs de selectors (cantonades rectes, títols amb serifa, vora daurada al panell). S'ha comprovat al navegador sobre la visita de mostra `docs/exemples/pavello-mies/pavello-mies.html` (afegint el fitxer al final del seu `<style>`, que és el que fa `css_extra`): les variables i els selectors s'apliquen (panell de 340 px, serifa als títols, punts quadrats, vora daurada).
+[`docs/exemples/tema-exemple.css`](exemples/tema-exemple.css) és un tema real, «travertí i ònix», que es pot provar tal qual: les variables més uns retocs de selectors (cantonades rectes, títols amb serifa, vora daurada a les targetes). S'ha comprovat al navegador sobre la visita de mostra `docs/exemples/pavello-mies/pavello-mies.html` (afegint el fitxer al final del seu `<style>`, que és el que fa `css_extra`): les variables i els selectors s'apliquen (targetes de 340 px, serifa als títols, punts quadrats, vora daurada).
 
 ![La visita de mostra amb tema-exemple.css](exemples/pavello-mies/captures/visor-tema-css.jpg)
 
@@ -86,7 +88,7 @@ Desat com `el-meu-tema.css` i triat com a «CSS propi», la visita és verda, am
 
 1. Copia `tema-exemple.css` (o el tema clar/fosc de `visita_virtual/export/templates/`) com a `el-meu-tema.css`.
 2. Canvia **només les variables** del bloc `:root`. Comprova que `--fg` es llegeix sobre `--bg`, i `--on-accent` sobre `--accent`; que `--panel` es llegeix sobre una foto (per això és semitransparent: el text hi ha d'anar bé amb un pano clar **i** un de fosc).
-3. Obre l'HTML i mira el panell, el mapa (punts i brúixola), la llista, una etiqueta oberta amb text ric i una fletxa d'enllaç.
+3. Obre l'HTML i mira les targetes, el mapa (punts i brúixola), la llista, una etiqueta oberta amb text ric i una fletxa d'enllaç.
 4. Afegeix retocs de selectors a sota, només si els necessites. Al final del fitxer, perquè guanyin.
 5. Per fer-ne la versió fosca d'un tema **clar** (o al revés) només cal canviar les variables de color; la resta de regles continuen valent.
 6. Si vols desar-lo com a tema de l'extensió (a `clar`/`fosc`), afegeix un `tema-<nom>.css` a `visita_virtual/export/templates/` i el nom a `THEMES` de `export/build.py`.
@@ -99,4 +101,4 @@ El **contingut** de les etiquetes és HTML net (llista blanca, sense `style` ni 
 
 # Style (English summary)
 
-The page's whole look comes from one stylesheet embedded in the HTML: theme variables (`:root{--bg,--fg,--muted,--accent,--on-accent,--panel,--border,--radius,--font,--side}`) → viewer layout → **your CSS last** (it wins). Apply it from the panel (theme list → *Own CSS* → *CSS file…*; it starts from the light theme) or with `build_html(..., css_extra="my.css")` (combinable with `theme="clar"|"fosc"|"custom"`). Changing only the variables re-colours everything; stable selectors (`#side`, `#bar`, `#map`, `.dot`, `.link`, `.tag`, `.ti`, `.tb`, `#plist`, `#mapov`, …) are listed above. Do not use `@import` or remote `url()`: the viewer is offline-safe and makes no network requests on purpose. A complete real example: [`exemples/tema-exemple.css`](exemples/tema-exemple.css).
+The page's whole look comes from one stylesheet embedded in the HTML: theme variables (`:root{--bg,--fg,--muted,--accent,--on-accent,--panel,--border,--radius,--font,--side}`) → viewer layout → **your CSS last** (it wins). Apply it from the panel (theme list → *Own CSS* → *CSS file…*; it starts from the light theme) or with `build_html(..., css_extra="my.css")` (combinable with `theme="clar"|"fosc"|"custom"`). Changing only the variables re-colours everything; stable selectors (`.card`, `#bar`, `#map`, `.dot`, `.link`, `.tag`, `.ti`, `.tb`, `#plist`, `#mapov`, …) are listed above. Do not use `@import` or remote `url()`: the viewer is offline-safe and makes no network requests on purpose. A complete real example: [`exemples/tema-exemple.css`](exemples/tema-exemple.css).

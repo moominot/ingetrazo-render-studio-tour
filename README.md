@@ -24,6 +24,7 @@ Un sol fitxer (imatges incrustades) amb visor 360 propi, sense dependències ni 
 
 - **Mostra: el Pavelló Mies van der Rohe** (Barcelona, 1929; obra de Mies van der Rohe i Lilly Reich): [`docs/exemples/pavello-mies/pavello-mies.html`](docs/exemples/pavello-mies/pavello-mies.html), una visita real de 6 punts i 2 zones, amb mapes, etiquetes de text ric amb imatge i enllaços, i un vídeo enllaçat de YouTube. Els panorames i els mapes originals són a `docs/exemples/pavello-mies/panos/`. **[Obre la visita en línia (GitHub Pages)](https://moominot.github.io/ingetrazo-render-studio-tour/docs/exemples/pavello-mies/pavello-mies.html)** (també es pot descarregar el fitxer i obrir-lo). Els textos i la imatge d'algunes etiquetes provenen de la Viquipèdia i el seu contingut manté la seva llicència (CC BY-SA); el model 3D és de l'autor de la mostra.
 
+![Com es fa: el model del pavelló a IngeTrazo amb el panell Render Studio 360 Tour (zones, punts i etiquetes)](docs/exemples/pavello-mies/captures/ingetrazo-tour.png)
 ![Mostra: el vestíbul amb una etiqueta oberta, la fletxa d'enllaç i el mapa](docs/exemples/pavello-mies/captures/visor-clar.jpg)
 ![Mostra: el pati, amb el panell i el mapa isomètric](docs/exemples/pavello-mies/captures/visor-pati.jpg)
 ![El mateix punt amb el tema d'exemple tema-exemple.css (CSS propi)](docs/exemples/pavello-mies/captures/visor-tema-css.jpg)

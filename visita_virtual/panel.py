@@ -260,7 +260,7 @@ class VisitPanel(QWidget):
         self.remove = self._tool_button("remove", tr(
             "Delete the selected point and its scene, label, or zone (its scenes stay, without a zone). Undo brings it back."))
         self.remove.clicked.connect(lambda _c=False: self.remove_selected())
-        for b in (self.update_btn, self.edit_btn, self.look, self.preview_btn, self.show_pts, self.remove):
+        for b in (self.look, self.preview_btn, self.update_btn, self.show_pts, self.edit_btn, self.remove):
             bar.addWidget(b)
         box.addLayout(bar)
         self.rs_note = _caption(tr("Render Studio is not here: the points are made without its settings (sky, "

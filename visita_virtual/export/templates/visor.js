@@ -897,7 +897,8 @@
     if (FL.length && fl !== lastFloor) {
       lastFloor = fl; var h = document.createElement("li"); h.className = "fl";
       var f0 = floorBy(fl), c = colorOf(fl);
-      h.innerHTML = (c ? "<i style='background:" + c + "'></i>" : "") + esc(f0 ? f0.name : "·");
+      if (c) { var dot = document.createElement("i"); dot.style.background = c; h.appendChild(dot); }
+      h.appendChild(document.createTextNode(f0 ? f0.name : "·"));
       h.addEventListener("click", function () {      /* the name of a floor shows its map */
         var m = MAPS.filter(function (x) { return x.floor === fl; })[0]; if (m) drawMap(m);
       });

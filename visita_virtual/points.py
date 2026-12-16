@@ -14,6 +14,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import re
 
 from core.history import Command
 
@@ -90,6 +91,12 @@ def map_id(view) -> str:
 FLOOR_COLORS = ("#3b82c4", "#d9731f", "#2e8b57", "#8e5bb5", "#c4453b", "#2a9d9d", "#b59b2e", "#d0679a")
 
 
+def _floor_color_at(raw, n: int) -> str:
+    """The colour a document gives its floor ``n``, only when it is a ``#rrggbb``: it ends up in the exported page."""
+    c = str(raw or "")
+    return c if re.fullmatch(r"#[0-9A-Fa-f]{6}", c) else FLOOR_COLORS[n % len(FLOOR_COLORS)]
+
+
 def floors(scene) -> list:
     """The floors of the visit, in order."""
     out = []
@@ -97,7 +104,7 @@ def floors(scene) -> list:
         mv = map_view(scene, f["id"])
         out.append(Floor(id=str(f["id"]), name=str(f.get("name") or f["id"]),
                          map_scene=mv.name if mv is not None else "", folder=str(f.get("folder") or ""),
-                         color=str(f.get("color") or FLOOR_COLORS[n % len(FLOOR_COLORS)])))
+                         color=_floor_color_at(f.get("color"), n)))
     return out
 
 

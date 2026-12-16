@@ -12,8 +12,10 @@ Two steps, so the window never freezes and the document is never touched from a 
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
+import re
 import shutil
 import time
 from dataclasses import dataclass, field
@@ -70,8 +72,18 @@ def _eye(point):
     return tuple(round(float(c), 3) for c in point.eye)
 
 
+def file_stem(pid: str) -> str:
+    """The point's id as a file name. The id comes from the document (or is the scene's name): one with ``/`` or ``..`` would
+    write outside the folder. A plain id stays as it is; any other gets a digest, so two ids never share a file."""
+    pid = str(pid)
+    if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", pid):
+        return pid
+    plain = re.sub(r"[^A-Za-z0-9_-]+", "_", pid)[:40]
+    return f"{plain}-{hashlib.sha256(pid.encode('utf-8', 'replace')).hexdigest()[:10]}"
+
+
 def _meta_path(out_dir: Path, pid: str) -> Path:
-    return out_dir / CACHE_DIR / f"{pid}.json"
+    return out_dir / CACHE_DIR / f"{file_stem(pid)}.json"
 
 
 def _is_current(job: PanoJob, key: str) -> bool:
@@ -94,7 +106,7 @@ def prepare_panos(app, points, size: int = 2048, out_dir=None, quality: int = 85
     for k, p in enumerate(points, 1):
         if progress is not None:
             progress(k, len(points), tr("Exporting the model for «{name}»…", name=getattr(p, "name", p.id)))
-        j = PanoJob(point=p, out=out_dir / f"{p.id}.jpg", key="", size=size, meta=_meta_path(out_dir, p.id))
+        j = PanoJob(point=p, out=out_dir / f"{file_stem(p.id)}.jpg", key="", size=size, meta=_meta_path(out_dir, p.id))
         jobs_out.append(j)
         if cancelled is not None and cancelled():
             j.error = "cancelled"
@@ -111,7 +123,7 @@ def prepare_panos(app, points, size: int = 2048, out_dir=None, quality: int = 85
             j.cached, j.key = True, quick[1]
             continue
         try:
-            j.work = jobs.work_dir(p.id)
+            j.work = jobs.work_dir(file_stem(p.id))
             camera = jobs.eye_camera(p.eye, 2.0)
             j.job, j.script, j.how = jobs.write_job(app, view, camera, j.work, size, size // 2, projection="360",
                                                     jpeg_quality=quality, level=level)

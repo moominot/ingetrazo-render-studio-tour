@@ -10,7 +10,7 @@ Install: copy the ``visita_virtual`` folder into IngeTrazo's plugins folder
 """
 from __future__ import annotations
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 
 
 def _language() -> str:

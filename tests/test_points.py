@@ -247,3 +247,33 @@ def test_each_point_has_its_own_eye_height(app):
     assert P.eye_of(a)[2] == pytest.approx(1.6, abs=1e-6) and P.point_alt(a) == 1.6
     n = len(app.history.undo_stack)
     assert P.set_point_height(app.history, app.scene, a, 1.6) and len(app.history.undo_stack) == n     # no change, no step
+
+
+def plain_scene(app, name="Entrance"):
+    from core.saved_views import SavedView
+    view = SavedView.capture(name, app.scene, app.viewport.camera, None)
+    app.scene.saved_views.append(view)
+    return view
+
+
+def test_a_point_can_be_linked_to_another_scene_in_one_undo_step(app):
+    a, b = add(app, name="Hall"), add(app, 5, 5, name="Study")
+    other = plain_scene(app)
+    P.edit_point(app.history, app.scene, a, text="Big hall", links_manual=[P.data_of(b)["id"]])
+    steps = len(app.history.undo_stack)
+    assert P.edit_point(app.history, app.scene, a, scene_view=other)
+    assert len(app.history.undo_stack) == steps + 1
+    assert not P.is_point(a) and P.is_point(other)                              # the old scene is a plain scene again
+    d = P.data_of(other)
+    assert d["id"] == "p1" and d["nom"] == "Hall" and d["text"] == "Big hall" and d["enllacos_manuals"] == ["p2"]
+    assert other.folder == FOLDER and [P.data_of(v)["id"] for v in P.point_views(app.scene)] == ["p1", "p2"]
+    assert P.eye_of(P.point_views(app.scene)[0]) == pytest.approx(P.eye_of(other))
+    app.history.undo()
+    assert P.is_point(a) and not P.is_point(other)
+
+
+def test_a_point_cannot_be_linked_to_a_point_or_a_map(app):
+    a, b = add(app), add(app, 5, 5)
+    assert not P.edit_point(app.history, app.scene, a, scene_view=b)
+    assert P.is_point(a) and P.is_point(b)
+    assert b not in P.free_scenes(app.scene) and plain_scene(app) in P.free_scenes(app.scene)

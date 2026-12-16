@@ -777,12 +777,21 @@ def move_floor(history, scene, floor: str, index: int) -> bool:
 KEEP = object()          # «leave it as it is» for the optional fields of :func:`edit_point`
 
 
+def free_scenes(scene) -> list:
+    """The scenes that are neither a point nor a map: the ones a point can be linked to."""
+    return [v for v in scene.saved_views if not is_point(v) and not is_map(v)]
+
+
 def edit_point(history, scene, view, name=None, text=None, floor=None, alt=None, links_manual=None, links_excluded=None,
-               open_layers=KEEP) -> bool:
+               open_layers=KEEP, scene_view=None) -> bool:
     """Everything the point's window can change (name, text, floor, eye height, links, the visit's door layers), as ONE undo
-    step. A field left ``None`` is not touched. ``False`` (no step) when nothing differs."""
+    step. A field left ``None`` is not touched. ``scene_view``: another scene (neither point nor map) the point is linked to from
+    now on: it takes the point's data (id, name, text, zone, links) and its eye; the old scene stays as a plain scene.
+    ``False`` (no step) when nothing differs."""
     d = data_of(view)
     changes = []
+    if scene_view is not None and scene_view is not view and not is_point(scene_view) and not is_map(scene_view):
+        changes.append("scene")
     if name is not None and name.strip() and name.strip() != (d.get("nom") or view.name):
         changes.append("name")
     if text is not None and text != (d.get("text") or ""):
@@ -802,9 +811,19 @@ def edit_point(history, scene, view, name=None, text=None, floor=None, alt=None,
 
     def mutate(sc):
         fields = {}
+        target = view
+        if "scene" in changes:                    # the data moves to the chosen scene; the old one is a plain scene again
+            target = scene_view
+            extras = dict(view.extras)
+            extras.pop(KEY, None)
+            view.extras = extras
+            _set_extras(target, **copy.deepcopy(d))
+            force_360(target)
+            target.folder = view.folder
         if "name" in changes:
             fields["nom"] = name.strip()
-            view.name = unique_scene_name(sc, name.strip())
+            if "scene" not in changes:
+                view.name = unique_scene_name(sc, name.strip())
         if "text" in changes:
             fields["text"] = text
         if "manual" in changes:
@@ -812,16 +831,19 @@ def edit_point(history, scene, view, name=None, text=None, floor=None, alt=None,
         if "excluded" in changes:
             fields["enllacos_exclosos"] = list(links_excluded)
         if "alt" in changes:
-            dz = float(alt) - point_alt(view)
-            state = view.camera_state()
-            x, y, z = state["target"]
-            state["target"] = (x, y, z + dz)
-            view.set_camera_state(state)
+            if "scene" not in changes:            # a linked scene keeps its own eye: only the number is kept
+                dz = float(alt) - point_alt(view)
+                state = view.camera_state()
+                x, y, z = state["target"]
+                state["target"] = (x, y, z + dz)
+                view.set_camera_state(state)
             fields["alt_ull"] = float(alt)
         if fields:
-            _set_extras(view, **fields)
+            _set_extras(target, **fields)
+        if "scene" in changes:
+            _ensure_folder(sc)
         if "floor" in changes:
-            _place(sc, view, floor)
+            _place(sc, target, floor)
         if "doors" in changes:
             _put_data(sc, open_layers=list(open_layers) if open_layers else None)
 

@@ -247,6 +247,12 @@ class VisitPanel(QWidget):
         self.look = self._tool_button("move", tr(
             "The 3D view goes to the eye of the selected point, to the map of the selected zone or to the selected label."))
         self.look.clicked.connect(lambda _c=False: self.look_selected())
+        self.preview_btn = self._tool_button("preview", tr(
+            "Adjust the look with Render Studio's preview: the style, the lights and the materials of the selected point (from "
+            "its eye) or of the selected zone's map. It is not a preview of the final result. Select one of them first; the "
+            "window has its own button to keep what you set."))
+        self.preview_btn.setAccessibleName(tr("Preview"))
+        self.preview_btn.clicked.connect(lambda _c=False: self.preview_clicked())
         self.show_pts = self._tool_button("look", tr(
             "Show the points in the 3D view (they hide by themselves when this tab is not the one in front)."), True)
         self.show_pts.setChecked(bool(self.settings.show_markers))
@@ -254,7 +260,7 @@ class VisitPanel(QWidget):
         self.remove = self._tool_button("remove", tr(
             "Delete the selected point and its scene, label, or zone (its scenes stay, without a zone). Undo brings it back."))
         self.remove.clicked.connect(lambda _c=False: self.remove_selected())
-        for b in (self.update_btn, self.edit_btn, self.look, self.show_pts, self.remove):
+        for b in (self.update_btn, self.edit_btn, self.look, self.preview_btn, self.show_pts, self.remove):
             bar.addWidget(b)
         box.addLayout(bar)
         self.rs_note = _caption(tr("Render Studio is not here: the points are made without its settings (sky, "
@@ -334,17 +340,11 @@ class VisitPanel(QWidget):
         grid = QGridLayout(foot)
         grid.setContentsMargins(6, 4, 6, 2)
         grid.setSpacing(4)
-        self.preview_btn = _button(tr("Preview"), "preview", tr(
-            "Render Studio's preview, to change the style, the lights and the materials of the selected point (from its eye) "
-            "or of the selected zone's map. Select one of them first; the window has its own button to keep what you set."), height=42, icon=22)
-        self.preview_btn.clicked.connect(lambda _c=False: self.preview_clicked())
         self.generate = _button(tr("Generate"), "generate", tr("Make the panoramas and the HTML page."),
                                 height=42, icon=22)
         self.generate.clicked.connect(lambda _c=False: self.generate_clicked())
-        for b in (self.preview_btn, self.generate):
-            b.setStyleSheet("padding: 4px 2px;")       # the two columns of the narrow tray need every pixel
-        grid.addWidget(self.preview_btn, 0, 0)
-        grid.addWidget(self.generate, 0, 1)
+        self.generate.setStyleSheet("padding: 4px 2px;")
+        grid.addWidget(self.generate, 0, 0)
         root.addWidget(foot)
         self.progress = ClickBar()
         self.progress.clicked.connect(self._show_modal)

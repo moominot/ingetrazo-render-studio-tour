@@ -68,6 +68,14 @@ class PointDialog(QDialog):
             self.zone_combo.addItem(_chip(f.color), f.name, f.id)
         self.zone_combo.setCurrentIndex(max(0, self.zone_combo.findData(P.floor_of(view))))
         form.addRow(tr("Zone"), self.zone_combo)
+        self.scene_combo = _narrow(QComboBox())
+        self.scene_combo.setToolTip(tr(
+            "The scene this point is. Choose another one to link the point to it (it takes the point's name, text, zone and "
+            "links, and the eye of that scene); the scene it leaves stays in the Scenes tab as a plain scene."))
+        self.scene_combo.addItem(view.name, None)
+        for v in P.free_scenes(scene):
+            self.scene_combo.addItem(v.name, v.name)
+        form.addRow(tr("Scene"), self.scene_combo)
         from .panel import _length_box
         self.eye_box = _length_box()
         self.eye_box.setToolTip(tr("Eye height of the point, above its floor. The points you add next take it too."))
@@ -151,7 +159,9 @@ class PointDialog(QDialog):
     # ---- what it says -------------------------------------------------------------------------
     def values(self) -> dict:
         names = [n.strip() for n in self.doors_edit.text().split(",") if n.strip()]
-        return dict(name=self.name_edit.text().strip() or None, text=self.text_edit.toPlainText(),
+        chosen = self.scene_combo.currentData()
+        other = next((v for v in P.free_scenes(self.panel.scene) if v.name == chosen), None) if chosen else None
+        return dict(scene_view=other, name=self.name_edit.text().strip() or None, text=self.text_edit.toPlainText(),
                     floor=self.zone_combo.currentData() or "", alt=float(self.eye_box.value()),
                     links_manual=list(self._manual), links_excluded=list(self._excluded), open_layers=names or None)
 

@@ -526,11 +526,11 @@ def test_the_visit_window_keeps_subtitle_and_text_in_one_undo_step(made):
     assert not hasattr(panel, "subtitle_edit") and not hasattr(panel, "info_edit")
 
 
-def test_the_foot_has_only_preview_and_generate_and_preview_follows_the_selection(made):
+def test_preview_is_a_tool_of_the_zone_bar_and_follows_the_selection(made):
     panel, app, calls = made
     two_zones(panel, app)
-    assert panel.preview_btn.text() == "Preview" and panel.preview_btn.minimumHeight() == 42
-    assert panel.preview_btn.iconSize().width() == 22 and panel.generate.minimumHeight() == 42
+    assert panel.preview_btn.accessibleName() == "Preview" and panel.preview_btn.parent() is panel.look.parent()
+    assert panel.generate.minimumHeight() == 42 and panel.preview_btn.parent() is not panel.generate.parent()
     opened = []
     panel.edit_light_here = lambda: opened.append("studio")
     panel.tree.select_node("point", point_ids(panel)[0])
@@ -727,3 +727,21 @@ def test_without_the_host_api_the_old_way_opens_the_plain_preview(made):
     panel.preview_btn.click()
     assert rs.opened_plain == 1 and rs.sessions == [] and panel._session is None
     assert panel.update_btn.isEnabled() and not panel.update_btn.isHidden()
+
+
+def test_the_point_window_links_the_point_to_another_scene(made):
+    from core.saved_views import SavedView
+    panel, app, _ = made
+    two_zones(panel, app)
+    view = P.point_views(app.scene)[0]
+    pid = P.data_of(view)["id"]
+    other = SavedView.capture("Entrance", app.scene, app.viewport.camera, None)
+    app.scene.saved_views.append(other)
+    dlg = PointDialog(panel, view)
+    assert dlg.scene_combo.itemText(0) == view.name and dlg.scene_combo.itemData(0) is None
+    assert dlg.scene_combo.findData("Entrance") > 0 and dlg.values()["scene_view"] is None     # untouched: no relink
+    dlg.scene_combo.setCurrentIndex(dlg.scene_combo.findData("Entrance"))
+    n = len(app.history.undo_stack)
+    panel.apply_point(view, dlg.values())
+    assert len(app.history.undo_stack) == n + 1
+    assert P.is_point(other) and P.data_of(other)["id"] == pid and not P.is_point(view)

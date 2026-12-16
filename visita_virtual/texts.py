@@ -42,6 +42,10 @@ _TABLE = {
         "A medias: automático (los puntos que se ven desde aquí). Marcado: siempre enlazado. Vacío: nunca enlazado."),
     "Automatic: BIM doors and layers named door, porta, puerta…": ("Automàtic: portes BIM i etiquetes que es diuen porta, door, puerta…", "Automático: puertas BIM y etiquetas llamadas porta, door, puerta…"),
     "Doors": ("Portes", "Puertas"),
+    "Scene": ("Escena", "Escena"),
+    "The scene this point is. Choose another one to link the point to it (it takes the point's name, text, zone and links, and the eye of that scene); the scene it leaves stays in the Scenes tab as a plain scene.": (
+        "L'escena que és aquest punt. Tria'n una altra per vincular-hi el punt (n'agafa el nom, el text, la zona i els enllaços, i l'ull d'aquella escena); l'escena que deixa es queda a la pestanya Escenes com una escena normal.",
+        "La escena que es este punto. Elige otra para vincular el punto a ella (toma el nombre, el texto, la zona y los enlaces, y el ojo de esa escena); la escena que deja se queda en la pestaña Escenas como una escena normal."),
     "Look from here": ("Mira des d'aquí", "Mira desde aquí"),
     "The 3D view goes to the eye of this point.": (
         "La vista 3D va a l'ull d'aquest punt.", "La vista 3D va al ojo de este punto."),
@@ -372,9 +376,9 @@ _TABLE = {
     'What the visit is and where it works.': (
         'Què és la visita i on funciona.',
         'Qué es la visita y dónde funciona.'),
-    "Render Studio's preview, to change the style, the lights and the materials of the selected point (from its eye) or of the selected zone's map. Select one of them first; the window has its own button to keep what you set.": (
-        "La vista prèvia de Render Studio, per canviar l'estil, les llums i els materials del punt seleccionat (des del seu ull) o del mapa de la zona seleccionada. Selecciona'n un abans; la finestra té el seu propi botó per desar el que has ajustat.",
-        "La vista previa de Render Studio, para cambiar el estilo, las luces y los materiales del punto seleccionado (desde su ojo) o del mapa de la zona seleccionada. Selecciona uno antes; la ventana tiene su propio botón para guardar lo que has ajustado."),
+    "Adjust the look with Render Studio's preview: the style, the lights and the materials of the selected point (from its eye) or of the selected zone's map. It is not a preview of the final result. Select one of them first; the window has its own button to keep what you set.": (
+        "Ajusta l'aspecte amb la vista prèvia de Render Studio: l'estil, les llums i els materials del punt seleccionat (des del seu ull) o del mapa de la zona seleccionada. No és una vista prèvia del resultat final. Selecciona'n un abans; la finestra té el seu propi botó per desar el que has ajustat.",
+        "Ajusta el aspecto con la vista previa de Render Studio: el estilo, las luces y los materiales del punto seleccionado (desde su ojo) o del mapa de la zona seleccionada. No es una vista previa del resultado final. Selecciona uno antes; la ventana tiene su propio botón para guardar lo que has ajustado."),
     "Render Studio's preview is open: change the scene, the lights and the materials.": (
         "La vista prèvia de Render Studio és oberta: modifica l'escena, les llums i els materials.",
         "La vista previa de Render Studio está abierta: modifica la escena, las luces y los materiales."),

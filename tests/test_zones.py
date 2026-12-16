@@ -745,3 +745,28 @@ def test_the_point_window_links_the_point_to_another_scene(made):
     panel.apply_point(view, dlg.values())
     assert len(app.history.undo_stack) == n + 1
     assert P.is_point(other) and P.data_of(other)["id"] == pid and not P.is_point(view)
+
+
+# ---- the explanation while there is no zone ---------------------------------------------------------
+
+def test_the_zones_card_explains_the_tour_until_the_first_zone_is_made(made):
+    panel, app, _calls = made
+    help_ = panel.zones_help
+    assert help_.isVisible() and not panel.tree.isVisible()          # in the place of the empty tree
+    text = help_.text()
+    assert "360" in text and "HTML" in text and text.count("<li") == 4
+    assert panel.zone_add.isVisible() and panel.add.isVisible() and panel.remove.isVisible()          # no button is taken away
+    panel.add_floor()
+    assert not help_.isVisible() and panel.tree.isVisible()
+    panel.remove_floor()                                             # all of them removed: it comes back
+    assert help_.isVisible() and not panel.tree.isVisible()
+    app.history.undo()
+    panel.refresh()
+    assert not help_.isVisible() and panel.tree.isVisible()
+
+
+def test_points_without_a_zone_keep_their_tree_under_the_explanation(made):
+    panel, app, _calls = made
+    P.add_point(app.history, app.scene, app.viewport.camera, (2, 3, 0), None, alt=1.6)
+    panel.refresh()
+    assert panel.zones_help.isVisible() and panel.tree.isVisible()

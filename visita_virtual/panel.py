@@ -61,6 +61,17 @@ def _caption(text="", grey=False):
     return label
 
 
+def _zones_help_text() -> str:
+    """What the extension does and the steps to a visit, very short (shown while there is no zone yet)."""
+    steps = (tr("Add a zone (a floor or an area)."),
+             tr("Add points: click the floor and drag to aim."),
+             tr("Optional: labels, and a map for each zone."),
+             tr("Press «Generate» and share the file."))
+    items = "".join(f"<li style='margin-bottom:4px'>{t}</li>" for t in steps)
+    return (f"<p><b>{tr('A 360° visit of your model, in a single HTML file.')}</b></p>"
+            f"<ol style='margin-left:-18px'>{items}</ol>")
+
+
 def _narrow(combo):
     """A drop-down that never makes the tray wider (a long name is cut, not the panel stretched)."""
     combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
@@ -216,6 +227,13 @@ class VisitPanel(QWidget):
         self.tree.map_clicked.connect(self._map_clicked)
         self.tree.nudge.connect(self.move_in_order)
         self.tree.delete_pressed.connect(self.remove_selected)
+        # what the extension does, while there is no zone yet (in the tree's place when the tree is empty, above it otherwise)
+        self.zones_help = _caption(_zones_help_text())
+        self.zones_help.setTextFormat(Qt.RichText)
+        self.zones_help.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        self.zones_help.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.MinimumExpanding)
+        self.zones_help.hide()
+        box.addWidget(self.zones_help)
         box.addWidget(self.tree, 1)             # the tree takes all the height the card is given
         # the main buttons, big: new zone, new point, new label
         main = QHBoxLayout()
@@ -436,6 +454,7 @@ class VisitPanel(QWidget):
             if rows != self._rows:
                 self._fill_tree(rows, want)
             self._rows = rows
+            self._show_zones_help(not P.floors(scene), bool(rows))
             kind, _ident = self._sel()
             if kind is not None:
                 self._floor = self._zone_of_item(self.tree.currentItem())
@@ -446,6 +465,12 @@ class VisitPanel(QWidget):
             self._enable()
         finally:
             self._loading = False
+
+    def _show_zones_help(self, no_zones: bool, has_rows: bool) -> None:
+        """The explanation shows while no zone has been made; the tree hides with it only when it has nothing to show."""
+        self.zones_help.setVisible(no_zones)
+        self.tree.setVisible(has_rows or not no_zones)
+        self.zones_card.body_layout.setStretchFactor(self.zones_help, 0 if self.tree.isVisibleTo(self.zones_card.body) else 1)
 
     def _fill_tree(self, rows, want) -> None:
         tree = self.tree

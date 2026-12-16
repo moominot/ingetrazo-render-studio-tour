@@ -442,6 +442,11 @@ _TABLE = {
     'A link must start with http://, https:// or mailto:.': ('Un enllaç ha de començar per http://, https:// o mailto:.', 'Un enlace debe empezar por http://, https:// o mailto:.'),
     'Only https links to YouTube, Vimeo or a .mp4/.webm file can be used as a video.': ('Només es poden posar com a vídeo enllaços https a YouTube, Vimeo o a un fitxer .mp4/.webm.', 'Solo se pueden poner como vídeo enlaces https a YouTube, Vimeo o a un archivo .mp4/.webm.'),
     'A label can hold up to {n} videos.': ('Una etiqueta pot tenir fins a {n} vídeos.', 'Una etiqueta puede tener hasta {n} vídeos.'),
+    'Add a zone (a floor or an area).': ('Crea una zona (una planta o un àmbit).', 'Crea una zona (una planta o un ámbito).'),
+    'Add points: click the floor and drag to aim.': ('Posa punts: clica el terra i arrossega per orientar.', 'Pon puntos: haz clic en el suelo y arrastra para orientar.'),
+    'Optional: labels, and a map for each zone.': ('Opcional: etiquetes i un mapa per zona.', 'Opcional: etiquetas y un mapa por zona.'),
+    'Press «Generate» and share the file.': ('Prem «Genera» i comparteix el fitxer.', 'Pulsa «Generar» y comparte el archivo.'),
+    'A 360° visit of your model, in a single HTML file.': ('Una visita 360° del teu model en un sol fitxer HTML.', 'Una visita 360° de tu modelo en un solo archivo HTML.'),
 }
 
 

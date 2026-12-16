@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import types
 import logging
 import math
 import os
@@ -134,6 +135,57 @@ def _studio_kwargs(app, settings: dict, width: int, height: int, output: dict, l
         viewport=getattr(app, "viewport", None))
 
 
+LINES_NAME = "lines.png"
+
+
+def lay_lines(picture: Path, layer: Path) -> bool:
+    """Lay the line layer (a transparent sRGB picture the size of ``picture``) over the picture and save it in the same file. The lines
+    go over the finished picture, in sRGB, as Render Studio's window puts them in a picture it saves. False when there is no layer."""
+    if not layer.is_file():
+        return False
+    from PySide6.QtGui import QImage, QPainter
+    base, top = QImage(str(picture)), QImage(str(layer))
+    if base.isNull() or top.isNull():
+        return False
+    base = base.convertToFormat(QImage.Format_ARGB32)
+    if top.size() != base.size():
+        top = top.scaled(base.size())
+    painter = QPainter(base)
+    painter.drawImage(0, 0, top)
+    painter.end()
+    return base.convertToFormat(QImage.Format_RGB32).save(str(picture), quality=92)
+
+
+def outline_layer(app, rs, settings: dict, camera, width: int, height: int, path: Path):
+    """The outlines of the scene's style (and the rim of its section cut) as a transparent picture to lay over the render, the way
+    Render Studio's own panel makes it for a picture (a map is an ordinary picture: its style's lines belong in it). None when the style
+    has none, or when anything fails: a map is never lost over its lines. Must run with the scene shown as the view."""
+    try:
+        outlines = importlib.import_module(rs.__name__ + ".outlines")
+        store = importlib.import_module(rs.__name__ + ".settings_store")
+        panel = importlib.import_module(rs.__name__ + ".panel")
+        style = store.style(settings.get("style"))
+        scene = app.scene
+        if outlines.cut_planes(scene):
+            opts = settings.get("section") or {}
+            style = dict(style, cut={"on": bool(opts.get("outline", True)), "color": list(opts.get("outline_color") or (0.05, 0.05, 0.05)),
+                                     "width": float(opts.get("outline_width", 2.4)), "cap": bool(opts.get("cap", True)), "srgb": True,
+                                     "hand": float(opts.get("outline_hand", 0.0)), "opacity": float(opts.get("outline_opacity", 1.0))})
+        if not outlines.wanted(style):
+            return None
+        win = getattr(app, "window", None)
+        doc = getattr(win, "_current_path", None)
+        shim = types.SimpleNamespace(app=app, doc_path=lambda: doc)
+        try:
+            geom = panel.StudioPanel.line_geometry(shim, [])
+        except Exception:  # noqa: BLE001 - the 3D view's own geometry
+            geom = None
+        return outlines.write_layer(app.viewport, camera, width, height, style, path, geom, [],
+                                    through_glass=bool(style.get("through_glass", True)))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def write_job(app, view, camera, work: Path, width: int, height: int, *, projection: str, jpeg_quality: int = 85,
               level=None, final_name: str = "pano.jpg"):
     """Export the model as the scene ``view`` shows it and write the Blender job in ``work``.
@@ -150,9 +202,11 @@ def write_job(app, view, camera, work: Path, width: int, height: int, *, project
             out.update(projection=projection, format="jpeg", jpeg_quality=int(jpeg_quality), transparent=False)
             if projection == "360":
                 out["size"], out["height"] = "custom", height
+            kw = _studio_kwargs(app, settings or {}, width, height, out, level)
+            if projection == "normal" and settings:                 # a picture (the map): the style's lines are made here and laid
+                outline_layer(app, rs, settings, camera, width, height, work / LINES_NAME)    # over the picture afterwards (lay_lines)
             job, script = panel.write_studio_job(
-                app.scene, camera, work, (settings or {}).get("look", "clear"), (settings or {}).get("sliders", {}),
-                **_studio_kwargs(app, settings or {}, width, height, out, level))
+                app.scene, camera, work, (settings or {}).get("look", "clear"), (settings or {}).get("sliders", {}), **kw)
             data = json.loads(job.read_text(encoding="utf-8"))
             block = data.setdefault("studio", {})
             outb = block.setdefault("output", {})

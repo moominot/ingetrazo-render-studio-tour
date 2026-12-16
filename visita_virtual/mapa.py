@@ -67,6 +67,8 @@ def render_map(app, map_scene_name: str, points, out_path, width: int = 1600, as
         made = work / ("map.jpg" if out_path.suffix.lower() in (".jpg", ".jpeg") else "render.png")
         if not made.is_file():
             raise jobs.RenderError("Blender ended without the map picture")
+        if made.suffix.lower() in (".jpg", ".jpeg"):
+            jobs.lay_lines(made, work / jobs.LINES_NAME)           # the style's outlines (and the rim of the cut), over the picture
         out_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(made, out_path)
     finally:

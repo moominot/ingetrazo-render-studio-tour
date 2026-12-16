@@ -20,6 +20,13 @@ Va lligada a **Render Studio**: la llum, el cel, el paisatge i l'estil de cada p
 
 Un sol fitxer (imatges incrustades) amb visor 360 propi, sense dependències ni connexió: arrossegar/tàctil/pessic/teclat, fletxes als enllaços, mapa clicable que canvia sol al de la zona del punt (pestanyes per mapa), llista de punts per zona, pantalla completa, **giroscopi**, mode **Cardboard** i **VR (WebXR)** quan hi ha ulleres. Formats i temes: `docs/FORMAT.md`.
 
+## Visita d'exemple i estil
+
+- **Mostra: el Pavelló Mies van der Rohe** (Barcelona, 1929; obra de Mies van der Rohe i Lilly Reich): [`docs/exemples/pavello-mies/pavello-mies.html`](docs/exemples/pavello-mies/pavello-mies.html), una visita real de 6 punts i 2 zones, amb mapes, etiquetes de text ric amb imatge i enllaços, i un vídeo enllaçat de YouTube. Els panorames i els mapes originals són a `docs/exemples/pavello-mies/panos/`. Descarrega el fitxer i obre'l al navegador (GitHub només en mostra el codi). Els textos i la imatge d'algunes etiquetes provenen de la Viquipèdia i el seu contingut manté la seva llicència (CC BY-SA); el model 3D és de l'autor de la mostra.
+- **Estil:** com canviar l'aspecte de la visita amb un CSS propi (variables, selectors estables, com fer un tema nou): [`docs/ESTIL-CSS.md`](docs/ESTIL-CSS.md); exemple real, comprovat sobre la mostra: [`docs/exemples/tema-exemple.css`](docs/exemples/tema-exemple.css).
+
+**English.** *Sample tour:* the Barcelona (Mies van der Rohe) Pavilion, 6 points in 2 zones with maps, rich labels with a picture and links, and a linked YouTube video: [`pavello-mies.html`](docs/exemples/pavello-mies/pavello-mies.html) (download and open in a browser; its panoramas and maps are in `panos/`). Some label texts and a picture come from Wikipedia and keep their licence (CC BY-SA). *Styling:* pick **Own CSS** in the theme list (or pass `css_extra` to `build_html`); your file goes after the theme, so it wins. The look is driven by variables (`--bg --fg --muted --accent --on-accent --panel --border --radius --font --side`) and stable selectors (`#side #bar #map .dot .link .tag .tb #plist …`); see [`docs/ESTIL-CSS.md`](docs/ESTIL-CSS.md) and [`docs/exemples/tema-exemple.css`](docs/exemples/tema-exemple.css).
+
 ## Límits i avisos
 
 - **Giroscopi i VR al mòbil exigeixen HTTPS.** Obrir el fitxer en local pot no funcionar (sobretot a iOS): penja'l en un servidor HTTPS (GitHub Pages, el teu hosting…). A ordinador funciona obrint-lo directament.

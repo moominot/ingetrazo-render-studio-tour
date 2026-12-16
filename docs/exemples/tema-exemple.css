@@ -1,0 +1,27 @@
+/* Example custom theme for Render Studio 360 Tour: «travertí i ònix» (travertine and onyx).
+   Used as the «Own CSS» file of the panel, or as css_extra of build_html(). It goes AFTER the built-in theme, so it wins.
+   See docs/ESTIL-CSS.md. */
+
+/* 1. The variables: this alone re-colours the whole page. */
+:root{
+  --bg:#ece4d3;            /* side panel and page: travertine */
+  --fg:#2a241b;            /* text */
+  --muted:#7a6d58;         /* secondary text */
+  --accent:#c9831c;        /* onyx gold: arrows, dots, active buttons */
+  --on-accent:#1d1303;     /* text on the accent */
+  --panel:#f6f0e2ee;       /* bars and tags over the panorama */
+  --border:#7a6d5840;
+  --radius:2px;            /* square, like the building */
+  --font:Georgia,"Times New Roman",serif;
+  --side:340px;
+}
+
+/* 2. A few touches on the stable selectors (all optional). */
+h1{font-weight:400;letter-spacing:.02em}
+h2{letter-spacing:.14em}
+#side{border-left:3px solid var(--accent)}
+#bar b{font-style:italic}
+.link span{border-radius:2px;text-transform:uppercase;letter-spacing:.08em;font-size:11px}
+.ti>i{border-radius:2px;border-color:var(--bg)}
+.dot{border-radius:2px;border-color:var(--bg)}
+#plist button.on{box-shadow:inset 3px 0 0 var(--fg)}

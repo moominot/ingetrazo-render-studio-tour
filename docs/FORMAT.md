@@ -146,7 +146,7 @@ Exemple de tema propi (`mi-tema.css`):
        --panel:#14382af0; --radius:4px; --font:Georgia,serif; --side:340px }
 ```
 
-Els ids principals que es poden retocar amb CSS: `#side`, `#bar`, `#map`, `.dot`, `.link`, `.tag`, `#plist`.
+Els ids principals que es poden retocar amb CSS: `#side`, `#bar`, `#map`, `.dot`, `.link`, `.tag`, `#plist`. La llista completa de selectors, com s'aplica un CSS propi i com fer un tema nou: `docs/ESTIL-CSS.md` (exemple: `docs/exemples/tema-exemple.css`). Una visita de mostra (2 zones, mapes, etiquetes riques i vídeo): `docs/exemples/pavello-mies/pavello-mies.html`.
 
 ## 6. Visor
 

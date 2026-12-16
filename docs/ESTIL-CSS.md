@@ -78,6 +78,8 @@ Desat com `el-meu-tema.css` i triat com a «CSS propi», la visita és verda, am
 
 [`docs/exemples/tema-exemple.css`](exemples/tema-exemple.css) és un tema real, «travertí i ònix», que es pot provar tal qual: les variables més uns retocs de selectors (cantonades rectes, títols amb serifa, vora daurada al panell). S'ha comprovat al navegador sobre la visita de mostra `docs/exemples/pavello-mies/pavello-mies.html` (afegint el fitxer al final del seu `<style>`, que és el que fa `css_extra`): les variables i els selectors s'apliquen (panell de 340 px, serifa als títols, punts quadrats, vora daurada).
 
+![La visita de mostra amb tema-exemple.css](exemples/pavello-mies/captures/visor-tema-css.jpg)
+
 ## 6. Com es fa un tema nou
 
 1. Copia `tema-exemple.css` (o el tema clar/fosc de `visita_virtual/export/templates/`) com a `el-meu-tema.css`.

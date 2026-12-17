@@ -231,3 +231,48 @@ def test_served_over_http_the_video_waits_for_a_press_and_a_lying_link_is_plain(
     assert body.count('class="vframe"') == 2
     assert "evil.example" in body and "<a " in body                                       # the lying ones are links to nowhere dangerous (or just their text)
     assert 'class="vid"' not in body.split("evil")[1].split("plain http")[0]
+
+
+# ---- Cardboard: the floor menu (map first, settings folded under it, centre dot) ----------------
+
+def test_cardboard_menu_shows_the_map_first_and_opens_the_settings_apart(tmp_path, assets):
+    body = JS.split("function fillMenu()")[1].split("function vrAct")[0]
+    assert body.index('"vrmap"') < body.index('btn("opts"') < body.index('btn("info"') and 'btn("exit"' not in body
+    card = JS.split("function fillSettings()")[1].split("function refresh")[0]
+    for what in ('btn("smaller"', 'btn("bigger"', '"dot"', '"zoom"', 'btn("exit"', 'btn("close"'):
+        assert what in card
+    assert 'CARDPITCH = 4' in JS and ".vrset{" in _html(tmp_path, assets)          # at eye level, over the rest
+    for key in ("vropts", "vrdot"):
+        assert len(re.findall(rf"\b{key}: \"", JS)) == 3
+
+
+def test_cardboard_centre_dot_is_remembered_and_keeps_the_dot_in_sight():
+    assert 'localStorage.getItem("visita-vrdot")' in JS and 'localStorage.setItem("visita-vrdot"' in JS
+    assert 'vrDot && o === "0" ? "1" : o' in JS          # off: only when there is something to click, as before
+
+
+def test_cardboard_labels_are_zoomed_before_they_open_and_their_text_opens_aside():
+    c = {k: float(v) for k, v in re.findall(r"\b(TAG_DWELL|CARDTURN|ZOOM_WAIT|ZOOM_IN) = (\d+)", JS)}
+    assert c["TAG_DWELL"] > c["ZOOM_WAIT"] + c["ZOOM_IN"] and c["CARDTURN"] >= 30
+    assert "vrCard = pair(box, o.yaw + CARDTURN" in JS
+
+
+def test_cardboard_gaze_zoom_has_its_switch_and_keeps_off_the_controls():
+    consts = {k: float(v) for k, v in re.findall(r"\b(ZOOM[A-Z_]*) = (-?[\d.]+)", JS)}
+    assert consts["ZOOM"] > 1 and consts["ZOOM_OUT"] < consts["ZOOM_IN"] and consts["ZOOM_STILL"] < consts["ZOOM_LEAVE"]
+    busy = re.search(r"var busy = (.*);", JS).group(1)
+    for what in ("!zm.on", "st.busy", "vrMenu", "overCard()", "vrVid", 'vg.key.indexOf("tag:") !== 0', "ZOOM_FLOOR", "gazed(b)"):
+        assert what in busy
+    assert 'localStorage.getItem("visita-vrzoom") !== "0"' in JS and 'toggle("zoom"' in JS
+
+
+def test_cardboard_menu_opens_the_project_information():
+    body = JS.split("function openInfo()")[1].split("function openVideo")[0]
+    for what in ("T.title", "T.subtitle", "T.info", "p.text", 'btn("close"', 'btn("up"', 'btn("down"', '"vrbody tb"'):
+        assert what in body
+    assert 'btn("info"' in JS.split("function fillMenu()")[1].split("function vrAct")[0]
+
+
+def test_cardboard_settings_card_has_no_text_to_scroll():
+    body = JS.split("function vrScroll()")[1].split("function vrGaze")[0]
+    assert "if (!a) return false;" in body          # without it the drawing loop died as the settings opened

@@ -158,6 +158,12 @@ Navegació: arrossegar (ratolí/dit, amb una mica d'inèrcia), roda o pessic (zo
 
 Giroscopi, Cardboard i WebXR demanen **HTTPS** (o `localhost`) al mòbil: des d'un fitxer local poden no funcionar, sobretot a iOS. Cardboard: pantalla partida amb distorsió de lent, cercle a terra a cada enllaç; mirar-lo 1,4 s o tocar la pantalla hi viatja. El mateix a WebXR.
 
+**Menú de Cardboard** (baixant el cap): pestanyes de zones i mapa (o llista de noms), i a sota els botons «ⓘ Informació» (targeta amb títol, subtítol, `info` i el text de la vista, amb desplaçament movent el cap i ✕) i «Ajustos», que obre una targeta a l'altura dels ulls (per damunt de tot, amb ✕) amb `−` / `+` (mida, `localStorage` `visita-vrsize`), l'interruptor «Punt central» (`visita-vrdot`: el punt sempre visible, per calibrar; apagat només surt quan hi ha res que clicar), l'interruptor «Zoom» (`visita-vrzoom`, encès per defecte) i «Surt». El menú no és fix al món en vertical: es desplaça sota la mirada entre −36° i −82° perquè s'hi arribi a tot sense mirar més avall del terra. WebXR no té menú.
+
+**Etiquetes a les ulleres:** el punt és petit i creix en mirar-lo; s'obre després de 2,6 s (`TAG_DWELL`, quan l'acostament ja és complet) i el text surt 42° a la dreta del punt (`CARDTURN`), sense tapar-lo.
+
+**Zoom per mirada** (només Cardboard; constants `ZOOM*` de `visor.js`): mirada quieta (±3°) durant 0,8 s → acostament ×1,8 en 1,2 s; en allunyar-se més de 5° torna en 0,35 s. També n'hi ha sobre les etiquetes i amb el text d'una etiqueta obert si no s'hi mira. No n'hi ha mentre es mira un botó o un text obert, amb el menú, els ajustos, la informació o un vídeo oberts, sobre una fletxa d'enllaç, ni mirant per sota de −35°.
+
 ## 7. Prova ràpida
 
 ```

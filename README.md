@@ -22,7 +22,7 @@ Un sol fitxer (imatges incrustades) amb visor 360 propi, sense dependències ni 
 
 **Targetes d'informació i de navegació** (des de la 0.4.0): floten sobre el panorama i es tanquen per separat; una icona a baix a la dreta les torna a obrir (tecla M: les dues). A l'ordinador surten obertes; al mòbil, plegades i d'una en una. La de navegació es tanca en canviar de punt.
 
-**Amb ulleres Cardboard** (des de la 0.3.0): les etiquetes s'obren mirant-les i el text es desplaça baixant i pujant el cap; baixant el cap surt un menú amb la mida de la imatge (per fer-la coincidir amb les lents), un mapa per zona on anar mirant un punt, i «Surt». Els vídeos que són fitxers (`.mp4`, `.webm`) es veuen als dos ulls; els de YouTube i Vimeo no. El mode VR (WebXR) no té etiquetes ni menú. Formats i temes: `docs/FORMAT.md`.
+**Amb ulleres Cardboard** (des de la 0.3.0): les etiquetes s'obren mirant-les i el text es desplaça baixant i pujant el cap; baixant el cap surt un menú amb un mapa per zona on anar mirant un punt i, a sota, «ⓘ Informació» (títol, subtítol, text del projecte i text de la vista, que es llegeix com una etiqueta llarga) i «Ajustos», que obre una targeta a l'altura dels ulls amb la mida de la imatge (per fer-la coincidir amb les lents), «Punt central» (el deixa sempre a la vista, per calibrar; es recorda), «Zoom» i «Surt». Si es manté la mirada quieta, també sobre una etiqueta, la vista s'acosta a poc a poc (el text d'una etiqueta s'obre després, al costat), i torna de seguida en mirar cap a una altra banda. Tot es fa mirant. Els vídeos que són fitxers (`.mp4`, `.webm`) es veuen als dos ulls; els de YouTube i Vimeo no. El mode VR (WebXR) no té etiquetes ni menú. Formats i temes: `docs/FORMAT.md`.
 
 ## Visita d'exemple i estil
 

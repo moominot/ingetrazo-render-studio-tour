@@ -340,6 +340,15 @@ _TABLE = {
     'Hidden: click to show it.': (
         'Amagada: clica per mostrar-la.',
         'Oculta: haz clic para mostrarla.'),
+    "Some points cannot be joined: every link between the groups is set to Never.": (
+        "Hi ha punts que no es poden unir: tots els enllaços entre els grups estan posats a Mai.",
+        "Hay puntos que no se pueden unir: todos los enlaces entre los grupos están en Nunca."),
+    "«{a}» and «{b}» do not see each other: they were linked, as the nearest pair, so that every point can be reached.": (
+        "«{a}» i «{b}» no es veuen: s'han enllaçat, com a parella més propera, perquè es pugui arribar a tots els punts.",
+        "«{a}» y «{b}» no se ven: se han enlazado, como pareja más cercana, para que se pueda llegar a todos los puntos."),
+    "«{a}» cannot be reached from «{b}» by the links (some are set to Never).": (
+        "No es pot arribar a «{a}» des de «{b}» pels enllaços (n'hi ha de posats a Mai).",
+        "No se puede llegar a «{a}» desde «{b}» por los enlaces (hay algunos en Nunca)."),
     'Manual…': (
         'Manual…',
         'Manual…'),
@@ -450,7 +459,7 @@ _TABLE = {
 }
 
 
-def tr(text: str, **values) -> str:
+def tr(text: str, /, **values) -> str:      # «/»: a text may have a hole called {text}
     try:
         lang = str(LANGUAGE() or "en").lower()[:2]
     except Exception:  # noqa: BLE001

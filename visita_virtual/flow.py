@@ -203,7 +203,10 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
     links = deps.compute_links(visit.points, getattr(app, "scene", None),
                                max_dist=opts.max_dist, max_links=opts.max_links, open_layers=opts.open_layers)
     check()
-    if hasattr(links, "warnings"):                    # the links module says it itself, in its own words
+    if hasattr(links, "notes"):                       # the links module says it itself; here its ids become the points' names
+        names = {p.id: p.name or p.id for p in visit.points}
+        result.warnings += [(key, {k: names.get(i, i) for k, i in ids.items()}) for key, ids in links.notes]
+    elif hasattr(links, "warnings"):
         result.warnings += [("{text}", {"text": str(w)}) for w in links.warnings]
     else:
         islands = _unreachable(visit.points, links)

@@ -73,7 +73,7 @@ def test_disconnected_graph_joined_and_warned():
     eyes = {"a": (0, 0, 1.6), "b": (4, 0, 1.6), "c": (20, 0, 1.6), "d": (24, 0, 1.6)}
     res = links.build_links(eyes, {("a", "b"), ("b", "a"), ("c", "d"), ("d", "c")})
     assert res.proposed == [("b", "c")]                     # the nearest pair between the two pieces
-    assert res.warnings and "b and c" in res.warnings[0]
+    assert res.warnings and "«b» and «c»" in res.warnings[0]
     assert "c" in [l.to for l in res["b"]] and "b" in [l.to for l in res["c"]]
     assert len(res.components) == 2
 
@@ -129,7 +129,7 @@ def test_max_dist_limits(house):
     sc, points = house
     res = links.compute_links(points, links.scene_triangles(sc), max_dist=4.5)
     assert [l.to for l in res["sala_a"]] == ["sala_c", "sala_b"]    # 5 m > 4.5: B is out of reach, and the graph needs it: joined and said
-    assert res.proposed == [("sala_a", "sala_b")] and "sala_a and sala_b" in res.warnings[0]
+    assert res.proposed == [("sala_a", "sala_b")] and "«sala_a» and «sala_b»" in res.warnings[0]
 
 
 def test_manual_and_excluded_on_points(house):
@@ -140,7 +140,7 @@ def test_manual_and_excluded_on_points(house):
     assert "sala_b" not in [l.to for l in res["sala_a"]]
     assert "sala_a" in [l.to for l in res["sala_b"]]       # an exclusion is the point's own: b still sees a
     assert res.proposed == []                              # (the graph is in one piece)
-    assert any("sala_b cannot be reached" in w for w in res.warnings)       # ...but nobody can arrive at B: said
+    assert any("«sala_b» cannot be reached" in w for w in res.warnings)       # ...but nobody can arrive at B: said
 
 
 # ---- tags ---------------------------------------------------------------------------------------

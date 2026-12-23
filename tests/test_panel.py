@@ -342,6 +342,29 @@ def test_links_warnings_of_the_other_module_are_shown(tmp_path):
     assert res.warnings == [("{text}", {"text": "a and b do not see each other"})]
 
 
+@pytest.mark.parametrize("lang, words", [("en", "do not see each other"), ("ca", "no es veuen")])
+def test_link_warnings_reach_the_message_with_the_names_of_the_points(made, monkeypatch, lang, words):
+    """Regression (0.5.0): the page was written, but the panel raised a TypeError on the warning and never said «Done»."""
+    from visita_virtual import links as K
+    panel, app, calls = made
+    click_floor(panel)
+    click_floor(panel, 6, 3)
+    names = [P.data_of(v)["nom"] for v in P.point_views(app.scene)]
+
+    def blind(points, scene, **kw):
+        return K.build_links({p.id: p.eye for p in points}, set())
+    panel.deps._fakes["compute_links"] = blind
+    monkeypatch.setattr(texts, "LANGUAGE", lambda: lang)
+    panel.generate_clicked()
+    text = panel.message.text()
+    assert "visita.html" in text and "open:file" in text and words in text
+    assert all(f"«{n}»" in text for n in names) and panel.generate.isEnabled()
+
+
+def test_a_text_may_have_a_hole_called_text():
+    assert texts.tr("{text}", text="hello") == "hello"
+
+
 def test_pano_errors_are_named(tmp_path):
     from visita_virtual.model import Point, Visit
     visit = Visit(points=[Point("a", "A", "A"), Point("b", "B", "B")])

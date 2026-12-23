@@ -29,16 +29,26 @@ HEIGHTS = (-0.5, 0.0, 0.5)
 MIN_FREE = 2
 REDUNDANT_DEG = 25.0
 
+NOT_JOINED = "Some points cannot be joined: every link between the groups is set to Never."
+JOINED = "«{a}» and «{b}» do not see each other: they were linked, as the nearest pair, so that every point can be reached."
+UNREACHABLE = "«{a}» cannot be reached from «{b}» by the links (some are set to Never)."
+
 
 class LinksResult(dict):
-    """``{point id: [Link]}``, plus ``warnings`` (text), ``proposed`` (``[(a, b)]``: pairs joined only to keep the graph in one piece,
+    """``{point id: [Link]}``, plus ``warnings`` (text), ``notes`` (the same warnings as ``(English text, {hole: point id})``, for the
+    panel to translate and to name the points), ``proposed`` (``[(a, b)]``: pairs joined only to keep the graph in one piece,
     not seen from each other) and ``components`` (the groups of ids before joining)."""
 
     def __init__(self):
         super().__init__()
         self.warnings: list = []
+        self.notes: list = []
         self.proposed: list = []
         self.components: list = []
+
+    def warn(self, key: str, **ids) -> None:
+        self.notes.append((key, ids))
+        self.warnings.append(key.format(**ids))
 
 
 # ---- Angles ------------------------------------------------------------------------------------
@@ -330,14 +340,14 @@ def build_links(eyes: dict, visible: set, manual: dict | None = None, excluded: 
                         if best is None or d < best[0]:
                             best = (d, a, b)
         if best is None:
-            res.warnings.append("the points cannot be joined: every way between the groups is excluded")
+            res.warn(NOT_JOINED)
             break
         _d, a, b = best
         for x, y in ((a, b), (b, a)):
             if y not in excluded.get(x, ()) and y not in chosen[x]:
                 chosen[x].append(y)
         res.proposed.append((a, b))
-        res.warnings.append(f"{a} and {b} do not see each other: joined by the nearest pair so that every point can be reached")
+        res.warn(JOINED, a=a, b=b)
         comps = components()
 
     if ids:                                            # one-way links (a person's exclusions) can leave a point unreachable: say so
@@ -349,7 +359,7 @@ def build_links(eyes: dict, visible: set, manual: dict | None = None, excluded: 
                     todo.append(b)
         for a in ids:
             if a not in seen:
-                res.warnings.append(f"{a} cannot be reached from {ids[0]} by the links (some are excluded)")
+                res.warn(UNREACHABLE, a=a, b=ids[0])
 
     for a in ids:
         out = []

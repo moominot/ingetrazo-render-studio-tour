@@ -60,6 +60,14 @@ def _document_settings(scene):
     return raw if isinstance(raw, dict) and raw else None
 
 
+def document_materials(scene) -> dict:
+    """What Render Studio's material editor keeps in the document, by material (double-sided glass, relief, maps…). Read from the
+    scene: ``app.document_data`` gives an extension its OWN data, never another one's."""
+    block = (getattr(scene, "plugin_data", None) or {}).get("render_studio")
+    specs = block.get("materials") if isinstance(block, dict) else None
+    return json.loads(json.dumps(specs)) if isinstance(specs, dict) else {}
+
+
 def _raw_settings(view, scene=None):
     """A scene's own Render Studio settings, else the document's; None when there are none."""
     own = (getattr(view, "extras", None) or {}).get("render_studio")
@@ -81,7 +89,7 @@ def studio_settings(view, scene=None):
 
 def settings_digest(view, scene=None) -> str:
     """Text that changes when what the scene tells Render Studio changes (for the cache key)."""
-    return json.dumps(_raw_settings(view, scene) or {}, sort_keys=True, default=str)
+    return json.dumps([_raw_settings(view, scene) or {}, document_materials(scene)], sort_keys=True, default=str)
 
 
 # ---- Cameras -----------------------------------------------------------------------------------
@@ -119,10 +127,7 @@ def _studio_kwargs(app, settings: dict, width: int, height: int, output: dict, l
     if backdrop:
         backdrop = {"path": backdrop["path"], "fit": backdrop.get("fit", "fill"),
                     "strength": 2.0 ** backdrop.get("brightness", 0.0)}
-    try:
-        materials = (app.document_data({}) or {}).get("materials") or {}
-    except Exception:  # noqa: BLE001 - an old IngeTrazo
-        materials = {}
+    materials = document_materials(app.scene)
     win = getattr(app, "window", None)
     doc = getattr(win, "_current_path", None)
     return dict(

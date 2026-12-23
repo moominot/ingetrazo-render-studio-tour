@@ -170,3 +170,19 @@ def test_scene_without_own_settings_uses_the_documents_render_studio_settings():
     assert jobs._raw_settings(own, scene)["look"] == "clear"
     assert jobs._raw_settings(bare, None) is None
     assert jobs.settings_digest(bare, scene) != jobs.settings_digest(bare, SimpleNamespace(plugin_data={}))
+
+
+def test_the_render_studio_materials_of_the_document_reach_the_job():
+    from types import SimpleNamespace
+    from visita_virtual.blender import jobs
+    glass = {"Glass": {"type": "glass", "double_sided": True}}
+    scene = SimpleNamespace(plugin_data={"render_studio": {"materials": glass}, "visita_virtual": {"materials": {"other": {}}}})
+    app = SimpleNamespace(scene=scene, document_data=lambda default=None: scene.plugin_data["visita_virtual"])     # (an extension's own data)
+    kw = jobs._studio_kwargs(app, {}, 64, 32, {}, None)
+    assert kw["materials"] == glass and kw["materials"] is not glass
+    # a material changed in the editor: the picture is made again
+    bare = SimpleNamespace(extras={})
+    before = jobs.settings_digest(bare, scene)
+    glass["Glass"]["double_sided"] = False
+    assert jobs.settings_digest(bare, scene) != before
+    assert jobs.document_materials(SimpleNamespace(plugin_data={})) == {}

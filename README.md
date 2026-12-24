@@ -26,6 +26,14 @@ Un sol fitxer (imatges incrustades) amb visor 360 propi, sense dependències ni 
 
 **Amb ulleres Cardboard** (des de la 0.3.0): les etiquetes s'obren mirant-les i el text es desplaça baixant i pujant el cap; baixant el cap surt un menú amb un mapa per zona on anar mirant un punt i, a sota, «ⓘ Informació» (títol, subtítol, text del projecte i text de la vista, que es llegeix com una etiqueta llarga) i «Ajustos», que obre una targeta a l'altura dels ulls amb la mida de la imatge (per fer-la coincidir amb les lents), «Punt central» (el deixa sempre a la vista, per calibrar; es recorda), «Zoom» i «Surt». Si es manté la mirada quieta, també sobre una etiqueta, la vista s'acosta a poc a poc (el text d'una etiqueta s'obre després, al costat), i torna de seguida en mirar cap a una altra banda. Tot es fa mirant. Els vídeos que són fitxers (`.mp4`, `.webm`) es veuen als dos ulls; els de YouTube i Vimeo no. El mode VR (WebXR) no té etiquetes ni menú. Formats i temes: `docs/FORMAT.md`.
 
+## Busquem provadors amb ulleres VR
+
+El mode de realitat virtual (WebXR) **encara no s'ha pogut provar amb unes ulleres de veritat**. El giroscopi i el mode Cardboard sí que s'han provat, amb un Xiaomi 17T.
+
+Si tens unes ulleres VR amb navegador (Meta Quest o similars), obre-hi la [visita del Pavelló](https://moominot.github.io/ingetrazo-render-studio-tour/docs/exemples/pavello-mies/pavello-mies.html), prem el botó «VR» i explica'ns com ha anat a les [incidències](https://github.com/moominot/ingetrazo-render-studio-tour/issues): model de les ulleres, navegador i què has vist.
+
+**English. VR headset testers wanted.** The virtual reality mode (WebXR) **has not been tested on a real headset yet**. The gyroscope and Cardboard mode have been tested, with a Xiaomi 17T. If you have a VR headset with a browser (Meta Quest or similar), open the [Pavilion tour](https://moominot.github.io/ingetrazo-render-studio-tour/docs/exemples/pavello-mies/pavello-mies.html), press the VR button and tell us how it went in the [issues](https://github.com/moominot/ingetrazo-render-studio-tour/issues): headset model, browser and what you saw.
+
 ## Visita d'exemple i estil
 
 - **Mostra: el Pavelló Mies van der Rohe** (Barcelona, 1929; obra de Mies van der Rohe i Lilly Reich): [`docs/exemples/pavello-mies/pavello-mies.html`](docs/exemples/pavello-mies/pavello-mies.html), una visita real de 8 punts i 2 zones, amb mapes, interruptors (hora del dia, paret de llum i mobiliari), etiquetes de text ric amb imatge, enllaços i botons cap a altres punts, i un vídeo MP4 propi que també es veu amb Cardboard. Els panorames i els mapes originals són a `docs/exemples/pavello-mies/panos/`. **[Obre la visita en línia (GitHub Pages)](https://moominot.github.io/ingetrazo-render-studio-tour/docs/exemples/pavello-mies/pavello-mies.html)** (també es pot descarregar el fitxer i obrir-lo). Els textos i la imatge d'algunes etiquetes provenen de la Viquipèdia i el seu contingut manté la seva llicència (CC BY-SA); el model 3D és de l'autor de la mostra.
@@ -44,7 +52,7 @@ Model del pavelló per obrir a IngeTrazo, amb els punts de la primera versió de
 ## Límits i avisos
 
 - **Giroscopi i VR al mòbil exigeixen HTTPS.** Obrir el fitxer en local pot no funcionar (sobretot a iOS): penja'l en un servidor HTTPS (GitHub Pages, el teu hosting…). A ordinador funciona obrint-lo directament.
-- **WebXR i giroscopi no s'han provat amb dispositius reals**; el mode Cardboard només amb esdeveniments simulats.
+- **El mode amb ulleres VR (WebXR) no s'ha provat amb cap aparell real:** [busquem provadors](#busquem-provadors-amb-ulleres-vr). El giroscopi i el mode Cardboard s'han provat amb un Xiaomi 17T.
 - Els panorames són imatges: es pot girar el cap però no moure'l (sense paral·laxi).
 - Temps (CPU, casa petita): 1024 ≈ 8 s per punt; 2048 ≈ 9 s; 4096 ≈ 22–35 s. En un model gran l'exportació del model a Blender és el coll d'ampolla.
 - Cal **Blender** (el que fa servir Render Studio) i Render Studio instal·lat; sense Render Studio els panorames surten amb llum de dia per defecte.

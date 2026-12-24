@@ -11,7 +11,7 @@ svg{fill:currentColor}
 #flat img{height:100%;width:auto;min-width:300%;display:block}
 body.nogl #pano,body.nogl #marks{display:none}
 #marks{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-#marks>button,#marks>.tag{pointer-events:auto;position:absolute;transform:translate(-50%,-50%)}
+#marks>button,#marks>.tag,#marks>.action{pointer-events:auto;position:absolute;transform:translate(-50%,-50%) rotate(var(--ro,0deg))}
 #marks>button{border:0;cursor:pointer;padding:0}
 #marks{transition:opacity .25s}
 #marks.going{opacity:0}
@@ -24,6 +24,20 @@ body.nogl #pano,body.nogl #marks{display:none}
 .ti>i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--on-accent);border:3px solid #fff;box-shadow:0 1px 4px #0006}
 .ti>i svg{width:14px;height:14px}
 .ti>i:empty{width:18px;height:18px}
+.action{z-index:2}
+.action[hidden]{display:none!important}
+.ab{display:flex;align-items:center;gap:7px;max-width:min(300px,72vw);height:34px;padding:0 13px 0 4px;border:2px solid #fff;border-radius:10px;background:var(--panel);color:var(--fg);font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 1px 6px #0007}
+.ab span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ab i{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:6px;background:var(--border)}
+.ab i svg{width:16px;height:16px}
+.ab.on i,.ab:hover i{background:var(--accent);color:var(--on-accent)}
+.ao{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);display:none;flex-direction:column;gap:2px;min-width:100%;width:max-content;max-width:min(260px,70vw);max-height:var(--lo,46vh);overflow:auto;padding:5px;border-radius:10px;background:var(--panel);box-shadow:0 4px 18px #0008}
+.action.up .ao{top:auto;bottom:calc(100% + 6px)}
+.action.open{z-index:6}.action.open .ao{display:flex}
+.ao button{padding:8px 12px;border:0;border-radius:7px;background:none;color:var(--fg);font-size:13px;text-align:left;cursor:pointer}
+.ao button:hover{background:var(--border)}
+.vrhead{font-size:15px}
+.ao button.on{background:var(--accent);color:var(--on-accent)}
 .tt{position:absolute;top:50%;left:100%;padding-left:6px;transform:translateY(calc(-50% + var(--sh,0px)));width:max-content;max-width:var(--tw,240px);opacity:0;pointer-events:none;transition:opacity .15s}
 .tag.flip .tt{left:auto;right:100%;padding-left:0;padding-right:6px}
 .tb{box-sizing:border-box;text-align:left;font-size:13px;line-height:1.35;background:var(--panel);color:var(--fg);padding:6px 10px;border-radius:var(--radius);box-shadow:0 1px 4px #0004;overflow-wrap:anywhere;max-height:7.6em;overflow:hidden}
@@ -35,32 +49,31 @@ body.nogl #pano,body.nogl #marks{display:none}
 .tb a{color:var(--accent);text-decoration:underline}
 .tb img{display:block;max-width:100%;height:auto;margin:.4em 0;border-radius:calc(var(--radius) - 3px)}
 .tag.open .tb img{cursor:zoom-in}
+.vgo{display:inline-flex;align-items:center;gap:7px;max-width:100%;min-height:32px;margin:2px 0;padding:5px 12px 5px 8px;border:1px solid var(--accent);border-radius:99px;background:var(--panel);color:var(--fg);font:inherit;font-weight:600;text-align:left;cursor:pointer}
+.vgo svg{flex:none;width:15px;height:15px;fill:var(--accent)}
+.vgo:not(:disabled):hover,.vgo:focus-visible{background:var(--accent);color:var(--on-accent)}
+.vgo:not(:disabled):hover svg,.vgo:focus-visible svg{fill:currentColor}
+.vgo:disabled{border-color:var(--border);opacity:.7;cursor:default}
 .vid{margin:.4em 0}
 .vframe{position:relative;width:216px;max-width:100%;aspect-ratio:16/9;background:#000;border-radius:calc(var(--radius) - 3px);overflow:hidden}
-.vframe iframe,.vframe video{position:absolute;inset:0;width:100%;height:100%;border:0}
 .vplay{position:absolute;inset:0;width:100%;height:100%;border:0;background:#0009;color:#fff;font-size:30px;cursor:pointer}
 .vplay:hover{background:#000b}.vplay:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .vlink{display:inline-block;margin-top:.3em;font-size:12px}
 .vid.failed .vframe{display:none}
-.vbig{display:block;margin-top:.4em;padding:5px 10px;border:1px solid var(--border);border-radius:var(--radius);background:transparent;color:var(--fg);font:inherit;font-size:12px;cursor:pointer}
-.vbig:hover{background:var(--accent);color:var(--on-accent)}
-.vid.failed .vbig{display:none}
-#imgov.vidov{cursor:default}
-.vbox{position:relative;width:min(94vw,calc((100vh - 120px) * 16 / 9));aspect-ratio:16/9;background:#000;box-shadow:0 14px 44px #000a}
-.vbox iframe,.vbox video{position:absolute;inset:0;width:100%;height:100%;border:0}
+#imgov.vidov{cursor:default;padding:0;background:#000}    /* a video: the whole screen, and upright however the phone is held */
+.vbox{position:absolute;left:50%;top:50%;width:var(--vw,100vw);height:100vh;height:var(--vh,100dvh);background:#000;transform:translate(-50%,-50%) rotate(var(--vr,0deg))}
+.vidov .vclose{z-index:1}
+.vbox iframe,.vbox video{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:contain;outline:0}
 .vclose{position:absolute;top:max(10px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:44px;height:44px;padding:0;border:0;border-radius:50%;background:var(--panel);color:var(--fg);font-size:18px;cursor:pointer}
 #imgov{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));background:rgba(8,8,10,.86);opacity:0;transition:opacity .25s;cursor:zoom-out}
 #imgov.on{opacity:1}
 #imgov img{max-width:100%;max-height:100%;border-radius:var(--radius);box-shadow:0 14px 44px #000a;transform:scale(.92);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
 #imgov.on img{transform:none}
 .tb>:first-child{margin-top:0}.tb>:last-child{margin-bottom:0}
-.tag.open{z-index:3}
+.tag.open{z-index:6}
+#marks>.under{visibility:hidden}                 /* what an open text or list covers: not seen and not pressed */
 .tag.open .tt{opacity:1;pointer-events:auto}
-.tag.open .tb{max-height:min(46vh,340px);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-.tag.near .tt{opacity:1;pointer-events:auto}
-.tag:not(.open) .tb{cursor:pointer}
-@media(hover:hover){.tag:hover .tt{opacity:1;pointer-events:auto}}
-.tag .ti:focus-visible+.tt{opacity:1}
+.tag.open .tb{max-height:min(var(--lh,46vh),340px);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 #fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .22s}
 #bar{position:absolute;left:10px;right:10px;top:10px;display:flex;align-items:center;gap:8px;pointer-events:none;z-index:3}
 #bar .grow{flex:1}
@@ -129,6 +142,8 @@ body.notags .tag{display:none!important}
 #tagsbtn.off svg{opacity:.45}
 #tagsbtn.off::after{content:"";position:absolute;left:50%;top:50%;width:22px;height:2px;border-radius:2px;background:currentColor;transform:translate(-50%,-50%) rotate(-45deg);box-shadow:0 0 0 1.5px var(--panel)}
 body.vr #bar,body.vr #marks,body.vr #side,body.vr #mapov{display:none}
+body.gyro:not(.vr) #reticle{display:block;left:50%;opacity:0;z-index:6;transition:opacity .15s}
+body.gyro:not(.vr) #cap{display:block;left:50%;top:50%;z-index:6;transform:translate(-50%,-50%) rotate(var(--ro,0deg)) translateY(34px)}
 body.vr #reticle,body.vr #cap{display:block;left:calc(50% - var(--vrq,25vw));z-index:3}
 body.vr #reticle2,body.vr #cap2{display:block;left:calc(50% + var(--vrq,25vw));z-index:3}
 /* Cardboard: tags, their text and the floor menu, once per eye */
@@ -138,10 +153,13 @@ body.vr #reticle2,body.vr #cap2{display:block;left:calc(50% + var(--vrq,25vw));z
 .vrtag{display:grid;place-items:center;width:20px;height:20px;transition:width .25s,height .25s;border-radius:50%;background:var(--accent);color:var(--on-accent);border:3px solid #fff;box-shadow:0 1px 4px #0006}
 .vrtag svg{width:60%;height:60%}
 .vrtag{border-width:2px}
+.vract{border-radius:7px;width:26px;height:26px;background:var(--panel);color:var(--fg)}
+.vract.on{background:var(--accent);color:var(--on-accent)}
+.vract.off{display:none!important}
 .vrtag.hot{width:38px;height:38px;border-width:3px}
 .vrcard{width:calc(var(--ew) * .8);display:flex;flex-direction:column;gap:6px;align-items:center;z-index:1}
 .vrbody{width:100%;max-height:calc(var(--eh) * .55);overflow:hidden;font-size:15px}
-.vrbody .vframe,.vrbody .vbig,.vrbody .vlink{display:none}
+.vrbody .vframe,.vrbody .vlink{display:none}
 .vrbody.below{-webkit-mask-image:linear-gradient(#000 80%,#0006);mask-image:linear-gradient(#000 80%,#0006)}
 .vrbody.above{-webkit-mask-image:linear-gradient(#0006,#000 20%);mask-image:linear-gradient(#0006,#000 20%)}
 .vrbody.above.below{-webkit-mask-image:linear-gradient(#0006,#000 20%,#000 80%,#0006);mask-image:linear-gradient(#0006,#000 20%,#000 80%,#0006)}
@@ -149,7 +167,12 @@ body.vr #reticle2,body.vr #cap2{display:block;left:calc(50% + var(--vrq,25vw));z
 .vrbody .vrsub{color:var(--muted)}
 .vrnote{font-style:italic;color:var(--muted)}
 .vrnote:empty{display:none}
-.vrvideo canvas{display:block;background:#000;border-radius:var(--radius);box-shadow:0 4px 18px #000a}
+.vrvideo canvas{display:block;background:#000}
+.vrvideo{z-index:2;width:100%;height:100%;gap:0;background:#000;justify-content:center}
+.vrvideo .vrnote{position:absolute;bottom:8%}
+.vrcard.vrbar{z-index:3;width:max-content}            /* one row always, also at the edge of the eye */
+.vrbar .vrrow{flex-wrap:nowrap}
+.vrbar .vrbtn{white-space:nowrap}
 .vrvideo .vrnote{padding:4px 10px;border-radius:var(--radius);background:var(--panel)}
 .vrsource{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
 .vrrow,.vrlist{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}
@@ -166,7 +189,7 @@ body.vr #reticle2,body.vr #cap2{display:block;left:calc(50% + var(--vrq,25vw));z
 .vrdot span{display:none;position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);padding:3px 8px;border-radius:99px;background:var(--panel);color:var(--fg);font-size:12px;white-space:nowrap}
 .vrdot.hot{z-index:2;outline:3px solid #fff}
 .vrdot.hot span{display:block}
-body.notags .vrtag,#vrui.over .vrtag{display:none}
+body.notags .vrtag:not(.vract),#vrui.over .vrtag{display:none}
 body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;background:#000;z-index:2}
 /* full-screen map */
 #mapov{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
@@ -207,5 +230,5 @@ body.vr #stage::before{content:"";position:absolute;left:50%;top:0;bottom:0;widt
   #infocard,#navcard{flex:0 1 auto;min-height:0;max-height:100%;background:var(--bg)}
   h1{font-size:17px}
 }
-@media(pointer:coarse){.ti>i{width:36px;height:36px}.ti>i svg{width:18px;height:18px}#bar button{min-width:44px;height:44px}#mapexp{width:40px;height:40px}#plist button{padding:12px 10px}.cclose{width:44px;height:44px}#dock button{width:52px;height:52px}.link svg{width:56px;height:56px}}
+@media(pointer:coarse){.ab{height:44px}.ab i{width:32px;height:32px}.ab i svg{width:20px;height:20px}.ao button{padding:12px 14px}.ti>i{width:36px;height:36px}.ti>i svg{width:18px;height:18px}#bar button{min-width:44px;height:44px}#mapexp{width:40px;height:40px}#plist button{padding:12px 10px}.cclose{width:44px;height:44px}#dock button{width:52px;height:52px}.link svg{width:56px;height:56px}}
 @media(prefers-reduced-motion:reduce){#fade,#marks,.tt,#imgov,#imgov img{transition:none}#mapbig .dot.on::after{animation:none}}

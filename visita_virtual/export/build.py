@@ -125,7 +125,8 @@ def build_html(manifest: dict, assets: dict, out_path, theme: str = "clar", css_
     for p in tour["points"]:
         p.setdefault("name", p["id"])
         p.pop("image", None)
-    wanted = ([p["id"] for p in tour["points"]] + (["__map"] if tour.get("map") else [])
+    views = dict.fromkeys(v["id"] for p in tour["points"] for v in p.get("views") or [])        # (an option's picture, once)
+    wanted = ([p["id"] for p in tour["points"]] + list(views) + (["__map"] if tour.get("map") else [])
               + (["__map:" + m["id"] for m in tour["maps"]] if tour.get("maps") is not None
                  else ["__map:" + f["id"] for f in tour.get("floors") or []]))
 

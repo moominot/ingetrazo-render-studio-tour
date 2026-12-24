@@ -369,6 +369,56 @@ def _t_star(p, ink):                          # a star
     _poly(p, pts, 70)
 
 
+def _t_lift(p, ink):                          # a cabin with an arrow up and another down
+    _poly(p, [(10, 5), (38, 5), (38, 43), (10, 43)], 60)
+    _line(p, (18, 20), (24, 13), (30, 20))
+    _line(p, (18, 28), (24, 35), (30, 28))
+
+
+def _t_arrow(p, ink):                         # an arrow: this way
+    _poly(p, [(6, 18), (24, 18), (24, 8), (42, 24), (24, 40), (24, 30), (6, 30)], 70)
+
+
+def _t_place(p, ink):                         # a map's pin
+    path = QPainterPath(QPointF(24, 43))
+    path.cubicTo(QPointF(12, 28), QPointF(10, 24), QPointF(10, 19))
+    path.arcTo(QRectF(10, 5, 28, 28), 180, -180)
+    path.cubicTo(QPointF(38, 24), QPointF(36, 28), QPointF(24, 43))
+    _fill(p, path, 60)
+    p.drawPath(path)
+    _dot(p, 24, 19, 4.5)
+
+
+def _t_bed(p, ink):                           # a bed from its side
+    _poly(p, [(6, 24), (42, 24), (42, 35), (6, 35)], 60)
+    _line(p, (6, 10), (6, 41))
+    _line(p, (42, 24), (42, 41))
+    _line(p, (11, 24), (11, 18), (21, 18), (21, 24))
+
+
+def _t_bath(p, ink):                          # a bathtub with its tap
+    _poly(p, [(5, 25), (43, 25), (39, 38), (9, 38)], 60)
+    _line(p, (12, 25), (12, 9), (21, 9), (21, 14))
+    _line(p, (13, 38), (13, 43))
+    _line(p, (35, 38), (35, 43))
+
+
+def _t_kitchen(p, ink):                       # a pot with its lid
+    _poly(p, [(10, 20), (38, 20), (38, 40), (10, 40)], 60)
+    _line(p, (4, 26), (10, 26))
+    _line(p, (38, 26), (44, 26))
+    _line(p, (12, 14), (36, 14))
+    _line(p, (24, 14), (24, 9))
+
+
+def _t_water(p, ink):                         # waves
+    for y in (14, 25, 36):
+        path = QPainterPath(QPointF(6, y))
+        path.cubicTo(QPointF(12, y - 9), QPointF(18, y + 9), QPointF(24, y))
+        path.cubicTo(QPointF(30, y - 9), QPointF(36, y + 9), QPointF(42, y))
+        p.drawPath(path)
+
+
 # ---- the buttons of the text editor of a label (the ones every word processor has) ------------------------------
 
 
@@ -449,7 +499,55 @@ def _f_video(p, ink):                         # a frame with a play mark
     _fill(p, QPolygonF([QPointF(20, 17), QPointF(20, 31), QPointF(32, 24)]), 220)
 
 
+def _act_sun(p, ink):                         # a sun
+    p.drawEllipse(QPointF(24, 24), 8, 8)
+    for k in range(8):
+        a = k * math.pi / 4
+        _line(p, (24 + 13 * math.cos(a), 24 + 13 * math.sin(a)), (24 + 19 * math.cos(a), 24 + 19 * math.sin(a)))
+    _dot(p, 24, 24, 4)
+
+
+def _act_furniture(p, ink):                   # an armchair
+    _poly(p, [(12, 26), (12, 10), (36, 10), (36, 26)], 60)
+    _poly(p, [(5, 20), (12, 20), (12, 28), (36, 28), (36, 20), (43, 20), (43, 38), (5, 38)], 60)
+    _line(p, (10, 38), (10, 43))
+    _line(p, (38, 38), (38, 43))
+
+
+def _act_swap(p, ink):                        # two arrows, one each way
+    _line(p, (8, 17), (38, 17))
+    _line(p, (30, 9), (38, 17))
+    _line(p, (38, 17), (30, 25))
+    _line(p, (40, 32), (10, 32))
+    _line(p, (18, 24), (10, 32))
+    _line(p, (10, 32), (18, 40))
+
+
+def _add_action(p, ink):                      # a switch with a plus
+    p.drawRoundedRect(QRectF(4, 10, 40, 20), 10, 10)
+    _dot(p, 34, 20, 6.5)
+    p.save()
+    p.setPen(_pen(_accent(), 4.0))
+    _line(p, (34, 39), (44, 39))
+    _line(p, (39, 34), (39, 44))
+    p.restore()
+
+
+def _f_view(p, ink):                          # a 360 point with an arrow that goes to it
+    p.drawEllipse(QPointF(30, 24), 13, 13)
+    _dot(p, 30, 24, 4.0)
+    p.save()
+    p.setPen(_pen(_accent(), 3.6))
+    _line(p, (3, 24), (19, 24))
+    _line(p, (13, 17), (20, 24), (13, 31))
+    p.restore()
+
+
 _DRAW = {
+    "tag_lift": _t_lift, "tag_arrow": _t_arrow, "tag_place": _t_place, "tag_furniture": _act_furniture, "tag_bed": _t_bed,
+    "tag_bath": _t_bath, "tag_kitchen": _t_kitchen, "tag_water": _t_water, "fmt_view": _f_view,
+    "add_action": _add_action, "act_light": _t_light, "act_sun": _act_sun, "act_furniture": _act_furniture,
+    "act_material": _t_material, "act_plant": _t_plant, "act_swap": _act_swap,
     "up": _up, "down": _down, "link_auto": _link_auto, "link_always": _link_always, "link_never": _link_never,
     "visit": _visit, "points": _points, "map": _map, "export": _export,
     "add_point": _add_point, "look": _look, "move": _move,

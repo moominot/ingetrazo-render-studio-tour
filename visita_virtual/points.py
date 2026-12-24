@@ -150,14 +150,19 @@ def points(scene) -> list:
     return [to_point(v) for v in point_views(scene)]
 
 
+def names(scene) -> dict:
+    """``{point id: its name}``, in the visit's order."""
+    return {p.id: p.name for p in points(scene)}
+
+
 def to_visit(scene) -> Visit:
-    from . import labels as L
+    from . import actions as A, labels as L
     d = visit_data(scene)
     mv = map_view(scene)
     return Visit(title=str(d.get("title", "")), subtitle=str(d.get("subtitle", "")),
                  info=str(d.get("info", "")), theme=str(d.get("theme", "clar")),
                  map_scene=mv.name if mv is not None else "", points=points(scene), floors=floors(scene),
-                 maps=maps(scene), tags=dict(d.get("tags") or {}), labels=L.labels(scene))
+                 maps=maps(scene), tags=dict(d.get("tags") or {}), labels=L.labels(scene), actions=A.actions(scene))
 
 
 def has_render_studio(view) -> bool:
@@ -283,7 +288,10 @@ def _ensure_folder(scene) -> None:
 
 
 def _next_id(scene) -> str:
+    from .rich_text import view_refs
     taken = {data_of(v).get("id") for v in scene.saved_views}
+    for a in visit_data(scene).get("labels") or []:       # a label's link to a deleted view must not take to a new one instead
+        taken.update(view_refs(a.get("text")) if isinstance(a, dict) else ())
     n = 1
     while f"p{n}" in taken:
         n += 1
@@ -483,6 +491,9 @@ def remove_point(history, scene, view) -> bool:
         pid = data_of(view).get("id")
         sc.saved_views[:] = [v for v in sc.saved_views if v is not view]
         _put_data(sc, order=[i for i in visit_data(sc).get("order", []) if i != pid])
+        acts = visit_data(sc).get("actions")
+        if acts:                                  # its actions go with it (the scenes of their options stay)
+            _put_data(sc, actions=[a for a in acts if not isinstance(a, dict) or a.get("point") != pid])
     return run(history, mutate)
 
 
@@ -823,8 +834,10 @@ def edit_point(history, scene, view, name=None, text=None, floor=None, alt=None,
             target = scene_view
             extras = dict(view.extras)
             extras.pop(KEY, None)
+            if d.get("sid"):                      # the id by which an action's option knows a scene stays with that scene
+                extras[KEY] = {"sid": d["sid"]}
             view.extras = extras
-            _set_extras(target, **copy.deepcopy(d))
+            _set_extras(target, **{k: copy.deepcopy(x) for k, x in d.items() if k != "sid"})
             force_360(target)
             target.folder = view.folder
         if "name" in changes:

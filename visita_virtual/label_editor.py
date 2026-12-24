@@ -17,7 +17,7 @@ from html import escape as html_escape
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPoint, QRect, QSettings, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QColor, QFont, QGuiApplication, QImage, QKeySequence, QPainter, QPixmap, QShortcut, QTextBlockFormat,
                            QTextCharFormat, QTextCursor, QTextFormat, QTextImageFormat, QTextListFormat)
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QSizePolicy,
+from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMenu, QSizePolicy,
                                QTextEdit, QToolButton, QVBoxLayout, QWidget)
 
 from . import icons, rich_text as R, videos
@@ -25,7 +25,9 @@ from .texts import tr
 
 #: The names of the icons as the person sees them.
 ICON_NAMES = (("info", "Information"), ("material", "Material"), ("door", "Door"), ("window", "Window"),
-              ("light", "Lamp"), ("plant", "Plant"), ("stairs", "Stairs"), ("star", "Highlight"))
+              ("light", "Lamp"), ("plant", "Plant"), ("stairs", "Stairs"), ("star", "Highlight"),
+              ("lift", "Lift"), ("arrow", "Arrow"), ("place", "Place"), ("furniture", "Furniture"), ("bed", "Bedroom"),
+              ("bath", "Bathroom"), ("kitchen", "Kitchen"), ("water", "Water"))
 
 
 #: A picture in a label is scaled to this width (pixels) and saved as JPEG: sharp enough for a page, 30-60 KB.
@@ -35,6 +37,9 @@ IMAGE_QUALITY = 80
 #: How the editor names what is not text. A picture is ``ingetrazo-img:N``; a video is a link to ``ingetrazo-video:ADDRESS``.
 IMG_PREFIX = "ingetrazo-img:"
 VIDEO_PREFIX = "ingetrazo-video:"
+VIEW_PREFIX = "ingetrazo-view:"             # a button that takes to another point of the visit: ``ingetrazo-view:ID``
+_VIEW = re.compile(r"\[view ([A-Za-z0-9][A-Za-z0-9_-]{0,63})\]")
+_WARN = "#d9731f"
 _IMG_NAME = re.compile(r"ingetrazo-img:(\d+)")
 _MARKER = re.compile(r"\[img (\d+)\]")
 #: Plain text pasted is HTML only when it holds a real tag (not a «<» and a «>» with words between them).
@@ -84,7 +89,12 @@ def _chip_style() -> str:
     return f"background-color: rgb({c.red()},{c.green()},{c.blue()}); color: rgb({t.red()},{t.green()},{t.blue()}); text-decoration: none;"
 
 
-def editor_html(source: str, images=()) -> str:
+def view_text(views: dict, pid: str) -> str:
+    """What a button to a view says in the editor."""
+    return "→ " + (views[pid] if pid in views else tr("This view is gone"))
+
+
+def editor_html(source: str, images=(), views=None) -> str:
     """The stored text as the HTML the editor loads: cleaned like the page's (so the editor shows what the page shows), pictures as
     ``<img src="ingetrazo-img:N">`` (the editor holds their pixels) and videos as a link to ``ingetrazo-video:ADDRESS``."""
     cleaned = R.clean_html(source)
@@ -98,6 +108,9 @@ def editor_html(source: str, images=()) -> str:
         return f'<img src="{IMG_PREFIX}{i["id"]}" alt="{html_escape(str(i.get("alt") or ""), quote=True)}"{size}>'
     cleaned = _MARKER.sub(pic, cleaned)
     chip = _chip_style()
+    if views is not None:                                    # the points of the visit, {id: name}: a button says the name it has now
+        cleaned = _VIEW.sub(lambda m: f'<a href="{VIEW_PREFIX}{m.group(1)}" style="{chip}{"" if m.group(1) in views else f" color: {_WARN};"}">'
+                                      f"{html_escape(view_text(views, m.group(1)), quote=False)}</a>", cleaned)
     return re.sub(r'<a href="([^"]*)" data-video="[a-z]+">', lambda m: f'<a href="{VIDEO_PREFIX}{m.group(1)}" style="{chip}">', cleaned)
 
 
@@ -119,6 +132,9 @@ def _fragment(frag, plain_heading: bool):
     href = fmt.anchorHref() if fmt.isAnchor() else ""
     if href.startswith(VIDEO_PREFIX):
         marker = f"[video {href[len(VIDEO_PREFIX):]}]"
+        return marker, marker, False
+    if href.startswith(VIEW_PREFIX):
+        marker = f"[view {href[len(VIEW_PREFIX):]}]"
         return marker, marker, False
     markup = html_escape(text, quote=False)
     tagged = False
@@ -293,6 +309,8 @@ class LabelForm(QWidget):
         self._pending: dict = {}               # id -> data URI of a picture added and not stored yet
         #: Where the pictures of the document are (``{ref: data URI}``); the owner sets it.
         self.media_source = lambda: {}
+        #: The views a button can take to: ``[(zone name, [(point id, name)])]``; the owner sets it.
+        self.views_source = lambda: []
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
@@ -375,6 +393,7 @@ class LabelForm(QWidget):
         button("numbers", "fmt_olist", "Numbered list", lambda: self._list(QTextListFormat.ListDecimal), True)
         sep()
         button("link", "fmt_link", "Link", self._link)
+        button("view", "fmt_view", "Button to another view of the visit: choose which one. Put several and you have a lift.", self._view_menu)
         button("image", "fmt_image", "Add a picture from a file (a picture on the clipboard can be pasted with Ctrl+V).", self._pick_image)
         button("video", "fmt_video", "Video: a link to YouTube, Vimeo or a .mp4/.webm file", self._video)
         row.addStretch(1)
@@ -423,7 +442,7 @@ class LabelForm(QWidget):
                     pix[i["id"]] = pm
         self.text.set_pixmaps(pix)
         known = [i for i in self._images if i["id"] in pix]
-        self.text.setHtml(editor_html(text, known))
+        self.text.setHtml(editor_html(text, known, self._views()))
         self.text.document().clearUndoRedoStacks()               # Ctrl+Z must not bring back the text of the label shown before
         self.text.setCurrentCharFormat(QTextCharFormat())        # nor must typing go on in the format the last one ended with
         self._normal = self.source()
@@ -711,7 +730,7 @@ class LabelForm(QWidget):
     def _link_at_cursor(self) -> str:
         cur = self.text.textCursor()
         fmt = cur.charFormat()
-        return fmt.anchorHref() if fmt.isAnchor() and not fmt.anchorHref().startswith(VIDEO_PREFIX) else ""
+        return fmt.anchorHref() if fmt.isAnchor() and not fmt.anchorHref().startswith((VIDEO_PREFIX, VIEW_PREFIX)) else ""
 
     def _link(self) -> None:
         value, ok = self._ask(tr("Link"), tr("Address of the link (empty: take the link off)"), self._link_at_cursor() or "https://")
@@ -728,6 +747,11 @@ class LabelForm(QWidget):
         if len(re.findall(r"\[video ", self.source())) >= videos.MAX_PER_LABEL:
             self.failed.emit(tr("A label can hold up to {n} videos.", n=videos.MAX_PER_LABEL))
             return False
+        self._insert_chip(VIDEO_PREFIX + info["url"], f"▶ {videos.label_of(info)}")
+        return True
+
+    def _insert_chip(self, href: str, text: str) -> None:
+        """Something that is not text (a video, a button to a view), on a line of its own at the cursor."""
         cur = self.text.textCursor()
         cur.beginEditBlock()
         if cur.block().text().strip() or cur.hasSelection():
@@ -736,15 +760,46 @@ class LabelForm(QWidget):
             cur.insertBlock(QTextBlockFormat(), QTextCharFormat())
         fmt = QTextCharFormat()
         fmt.setAnchor(True)
-        fmt.setAnchorHref(VIDEO_PREFIX + info["url"])
+        fmt.setAnchorHref(href)
         fmt.setBackground(QGuiApplication.palette().mid())
         fmt.setForeground(self.text.palette().text())
         fmt.setFontUnderline(False)
-        cur.insertText(f"▶ {videos.label_of(info)}", fmt)
+        cur.insertText(text, fmt)
         cur.insertBlock(QTextBlockFormat(), QTextCharFormat())
         cur.endEditBlock()
         self.text.setTextCursor(cur)
         self.text.setCurrentCharFormat(QTextCharFormat())
+
+    def _views(self) -> dict:
+        return {pid: name for _zone, points in self.views_source() for pid, name in points}
+
+    def view_menu(self) -> QMenu:
+        """The views of the visit, zone by zone; the ones that already have their button in the text are off."""
+        menu = QMenu(self)
+        there = R.view_refs(self.source())
+        zones = [z for z in self.views_source() if z[1]]
+        for zone, points in zones:
+            if len(zones) > 1:
+                menu.addSection(zone)
+            for pid, name in points:
+                menu.addAction(name, lambda p=pid: self.insert_view(p)).setEnabled(pid not in there)
+        if not zones:
+            menu.addAction(tr("The visit has no points yet")).setEnabled(False)
+        return menu
+
+    def _view_menu(self) -> None:
+        b = self.buttons["view"]
+        menu = self.view_menu()
+        menu.aboutToHide.connect(menu.deleteLater)
+        menu.popup(b.mapToGlobal(b.rect().bottomLeft()))
+
+    def insert_view(self, pid: str) -> bool:
+        """A button that takes to the point ``pid``, on a line of its own; its text is the point's name, always the current one."""
+        views = self._views()
+        if pid not in views:
+            return False
+        self._insert_chip(VIEW_PREFIX + pid, view_text(views, pid))
+        self.text.setFocus()
         return True
 
     def _video(self) -> None:

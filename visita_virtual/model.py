@@ -61,3 +61,4 @@ class Visit:
     maps: list = field(default_factory=list)     # MapDef objects, floor by floor
     tags: dict = field(default_factory=dict)   # point id -> [{"yaw","pitch","text"}]: hand-made, already projected
     labels: list = field(default_factory=list)  # 3D anchors {"id","pos","normal","text","icon"}: projected on export (labels.py)
+    actions: list = field(default_factory=list)  # buttons that change a point's panorama (actions.py)

@@ -634,7 +634,7 @@ def test_there_is_no_html_to_write_and_the_buttons_are_the_usual_ones(made):
     panel, app = made
     form = panel.labels.popover.form
     assert not form.findChildren(QPlainTextEdit) and not hasattr(form, "preview")           # what you see is the final view
-    assert list(form.buttons) == ["heading", "bold", "italic", "underline", "clear", "bullets", "numbers", "link", "image", "video"]
+    assert list(form.buttons) == ["heading", "bold", "italic", "underline", "clear", "bullets", "numbers", "link", "view", "image", "video"]
     from PySide6.QtCore import QSize
     for key, b in form.buttons.items():                                                    # every button shows something (not just a name)
         assert not b.icon().isNull() and b.toolTip(), key

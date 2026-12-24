@@ -47,10 +47,20 @@ El manifest és un JSON que descriu la visita. `visita_virtual.export.build.buil
 | `pos` | `{id de mapa: [x, y]}` | no | Amb `maps`: la posició del punt **a cada mapa on surt** (0..1). Un mapa que no hi és nomenat no mostra el punt. |
 | `links` | llista | no | Fletxes cap a altres punts. |
 | `tags` | llista | no | Etiquetes sobre el pano. |
+| `actions` | llista | no | Accions: botons que canvien el pano sense moure el punt de vista. |
+| `views` | llista | no | Els altres panos d'aquest punt, els que ensenyen les accions. |
 
 **Enllaç** `{"to", "yaw", "pitch"?, "dist"?}`: `to` = id existent (no el mateix punt); `yaw`/`pitch` = direcció de l'altre punt vista des d'aquest; `dist` = metres (informatiu). La fletxa es dibuixa uns 8° per sota de la direcció (al terra). En arribar a l'altre punt, la mirada surt orientada com `yaw` (mirant endavant).
 
-**Etiqueta** `{"yaw", "pitch", "text", "html"?, "icon"?}`: un punt sobre el pano amb text (es veu en passar-hi el ratolí, en tocar-lo o quan és prop del centre). `icon` opcional: `info`, `material`, `door`, `window`, `light`, `plant`, `stairs`, `star`. Per a l'etiqueta d'un material, `icon: "material"` i `text` amb el nom. El manifest només porta angles: l'extensió desa les etiquetes com a **ancores 3D** (`plugin_data["ingetrazo_visita"]["labels"] = [{id, pos:[x,y,z], normal, text, icon}]`) i les projecta en generar (`labels.project`: yaw/pitch des de l'ull de cada punt que la veu). `text` és el **text pla** (admet salts de línia): serveix de títol/accessibilitat/cerca i es mostra tal qual (amb els salts de línia conservats) quan no hi ha `html`. `html` és opcional: el contingut formatat **ja netejat per l'exportador** (vegeu «HTML de les etiquetes» més avall); si hi és i no és buit, el visor el mostra en lloc de `text`. El camp antic `tags` per punt (`{id de punt: [etiqueta]}`) s'accepta i s'afegeix després de les projectades. Al visor, el text es plega a l'altra banda de la icona prop de la vora i s'adapta a l'amplada (no es talla); en tocar-ne una se'n tanquen les altres, i tocar el pano les tanca totes.
+**Etiqueta** `{"yaw", "pitch", "text", "html"?, "icon"?}`: un punt sobre el pano amb text (es veu en clicar-lo o tocar-lo, mai tot sol). `icon` opcional: `info`, `material`, `door`, `window`, `light`, `plant`, `stairs`, `star`, `lift`, `arrow`, `place`, `furniture`, `bed`, `bath`, `kitchen`, `water`. Per a l'etiqueta d'un material, `icon: "material"` i `text` amb el nom. El manifest només porta angles: l'extensió desa les etiquetes com a **ancores 3D** (`plugin_data["ingetrazo_visita"]["labels"] = [{id, pos:[x,y,z], normal, text, icon}]`) i les projecta en generar (`labels.project`: yaw/pitch des de l'ull de cada punt que la veu). `text` és el **text pla** (admet salts de línia): serveix de títol/accessibilitat/cerca i es mostra tal qual (amb els salts de línia conservats) quan no hi ha `html`. `html` és opcional: el contingut formatat **ja netejat per l'exportador** (vegeu «HTML de les etiquetes» més avall); si hi és i no és buit, el visor el mostra en lloc de `text`. El camp antic `tags` per punt (`{id de punt: [etiqueta]}`) s'accepta i s'afegeix després de les projectades. Al visor, el text es plega a l'altra banda de la icona prop de la vora i s'adapta a l'amplada (no es talla); en tocar-ne una se'n tanquen les altres, i tocar el pano les tanca totes.
+
+**Acció** `{"id", "yaw", "pitch", "name", "icon", "options": [{"id", "name"}, …], "when"?: [acció, opció]}`: la primera opció és el que ja es
+veu (el pano del punt o, amb `when`, el de l'opció d'on penja). Amb `when` només surt mentre es mostra aquella opció. `icon`: `light`, `sun`,
+`furniture`, `material`, `plant`, o `swap`.
+
+**Vista** `{"id", "scene", "set": {acció: opció, …}}`: la imatge (`assets[id]`) que es mostra quan les opcions triades són exactament `set` (les
+primeres opcions no s'hi diuen). Les accions no es combinen: triar-ne una torna les altres al començament, tret de les que formen la cadena.
+`scene` diu quin escenari és: en anar a un altre punt que té la mateixa escena, es manté.
 
 ### HTML de les etiquetes (`tags[].html`)
 
@@ -95,9 +105,11 @@ L'`href` de l'`html` és l'adreça **canònica** (`https://www.youtube.com/watch
 - **Validació** (`validate_manifest`, codis estables): `video_invalid` (un enllaç amb `data-video` la llista blanca del qual no passa: adreça no `https`, domini no admès, identificador mal format, o tipus que no coincideix) i `video_too_many` (més de 4 en una etiqueta).
 - **A l'extensió**, el text de l'etiqueta porta el vídeo com a marcador `[video ADREÇA]` (com `[img N]` per a les imatges); `rich_text.expand_videos` el converteix en l'enllaç de dalt. Una adreça no admesa deixa el marcador com a text.
 
+**Botons cap a una altra vista (`<a data-view="ID">Nom</a>`).** `ID` és el d'un punt de la visita; el visor en fa un botó que hi porta (el del punt on s'és surt marcat i no es pot prémer). Amb diversos botons, una etiqueta fa d'ascensor. En Cardboard surten sota el text de la targeta. Al document és el marcador `[view ID]`; el nom és sempre l'actual del punt. Un punt esborrat: el botó queda fora i s'avisa. Validació: `view_unknown`.
+
 **Defensa en profunditat:** l'exportador neteja, però el visor **torna a netejar** sempre: analitza l'`html` amb `DOMParser` (inert), i reconstrueix l'arbre node a node amb aquesta llista blanca (un element desconegut perd l'etiqueta i conserva el text; `script`, `style`, `iframe`, `svg`… es descarten amb el contingut; un `a` amb `href` no permès perd l'enllaç). Els `a` s'obren en pestanya nova amb `target="_blank" rel="noopener noreferrer"`. `html` ha de ser text (`tag_html` si no); no es valida el contingut, el visor no es refia de res.
 
-Al visor, el text d'una etiqueta no es talla: en passar-hi per sobre o prop del centre se'n veu un tros (unes 5 línies); en tocar la icona s'obre sencer i, si és llarg, es pot desplaçar. Les fletxes d'enllaç sempre queden per sobre del text. En tocar el pano es tanca. Al mòbil un toc obre/tanca.
+Al visor, el text d'una etiqueta no es talla: només se'n veu la icona; en clicar-la o tocar-la (o, amb giroscopi i en Cardboard, després de mirar-la 2,6 s mentre el cercle s'omple) s'obre sencer i, si és llarg, es pot desplaçar. El text obert queda davant de tot: el que taparia (`.under`) s'amaga fins que es tanca. Les marques que caurien juntes se separen (`spread`), segons el zoom i la pantalla, mai segons on es mira. En tocar el pano es tanca. Al mòbil un toc obre/tanca.
 
 ### Convenció d'angles
 - **yaw** en graus: 0 = +Y del model (el «nord»), creix en sentit horari vist des de dalt (90 = +X). Qualsevol valor; es normalitza.
@@ -158,9 +170,11 @@ Navegació: arrossegar (ratolí/dit, amb una mica d'inèrcia), roda o pessic (zo
 
 Giroscopi, Cardboard i WebXR demanen **HTTPS** (o `localhost`) al mòbil: des d'un fitxer local poden no funcionar, sobretot a iOS. Cardboard: pantalla partida amb distorsió de lent, cercle a terra a cada enllaç; mirar-lo 1,4 s o tocar la pantalla hi viatja. El mateix a WebXR.
 
-**Menú de Cardboard** (baixant el cap): pestanyes de zones i mapa (o llista de noms), i a sota els botons «ⓘ Informació» (targeta amb títol, subtítol, `info` i el text de la vista, amb desplaçament movent el cap i ✕) i «Ajustos», que obre una targeta a l'altura dels ulls (per damunt de tot, amb ✕) amb `−` / `+` (mida, `localStorage` `visita-vrsize`), l'interruptor «Punt central» (`visita-vrdot`: el punt sempre visible, per calibrar; apagat només surt quan hi ha res que clicar), l'interruptor «Zoom» (`visita-vrzoom`, encès per defecte) i «Surt». El menú no és fix al món en vertical: es desplaça sota la mirada entre −36° i −82° perquè s'hi arribi a tot sense mirar més avall del terra. WebXR no té menú.
+**Menú de Cardboard** (baixant el cap): pestanyes de zones i mapa (o llista de noms), i a sota els botons «ⓘ Informació» (targeta amb títol, subtítol, `info` i el text de la vista, amb desplaçament movent el cap i ✕) i «Ajustos», que obre una targeta a l'altura dels ulls (per damunt de tot, amb ✕) amb `−` / `+` (mida, `localStorage` `visita-vrsize`), l'interruptor «Punt central» (`visita-vrdot`: el punt sempre visible, per calibrar; apagat només surt quan hi ha res que clicar), l'interruptor «Zoom» (`visita-vrzoom`, apagat per defecte des de la 0.6.0: amb l'acostament la imatge es mou més que el cap, i això pot marejar), l'interruptor «Moviment suau» (`visita-vrsoft`, encès per defecte) i «Surt». El menú no és fix al món en vertical: es desplaça sota la mirada entre −36° i −82° perquè s'hi arribi a tot sense mirar més avall del terra. WebXR no té menú.
 
 **Etiquetes a les ulleres:** el punt és petit i creix en mirar-lo; s'obre després de 2,6 s (`TAG_DWELL`, quan l'acostament ja és complet) i el text surt 42° a la dreta del punt (`CARDTURN`), sense tapar-lo.
+
+**Moviment suau** (giroscopi i Cardboard; constants `SOFT*` de `visor.js`): filtre «1 euro» (Casiez, Roussel i Vogel, 2012) sobre l'orientació sencera, en quaternions. Amb el cap quiet treu el tremolor del sensor; en girar gairebé no filtra, i el retard no passa de mig grau.
 
 **Zoom per mirada** (només Cardboard; constants `ZOOM*` de `visor.js`): mirada quieta (±3°) durant 0,8 s → acostament ×1,8 en 1,2 s; en allunyar-se més de 5° torna en 0,35 s. També n'hi ha sobre les etiquetes i amb el text d'una etiqueta obert si no s'hi mira. No n'hi ha mentre es mira un botó o un text obert, amb el menú, els ajustos, la informació o un vídeo oberts, sobre una fletxa d'enllaç, ni mirant per sota de −35°.
 

@@ -146,7 +146,7 @@ class ZoneTree(QTreeWidget):
         zones = self.zone_items()
         if not zones:
             return None
-        while item is not None and self.kind_of(item) == "label":        # a label hangs from its point: it is that point
+        while item is not None and self.kind_of(item) in ("label", "action", "option"):        # what hangs from a point is that point
             item = item.parent()
         if item is not None and (self.kind_of(item) == "unseen" or self.kind_of(item.parent() or item) == "unseen"):
             return None

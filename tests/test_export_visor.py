@@ -128,11 +128,12 @@ _PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADU
 
 def test_build_sends_each_named_picture_once_and_only_the_used_ones(tmp_path, assets):
     m = copy.deepcopy(manifest())
+    before = _html(tmp_path, assets, copy.deepcopy(m)).count(_PNG)             # (without Pillow the test's panoramas are this same picture)
     m["images"] = {"u1": _PNG, "unused": _PNG}
     for p in m["points"][:2]:
         p["tags"] = [{"yaw": 0, "pitch": 0, "text": "t", "html": '<img data-img="u1" alt="a" width="1" height="1">'}]
     html = _html(tmp_path, assets, m)
-    assert html.count(_PNG) == 1 and '"unused"' not in html
+    assert html.count(_PNG) == before + 1 and '"unused"' not in html
     m["images"] = {"u1": _PNG}
     m["points"][0]["tags"][0]["html"] = '<img data-img="nope">'
     assert any(i["code"] == "image_unknown" for i in validate_manifest(m, assets))
@@ -263,7 +264,7 @@ def test_cardboard_gaze_zoom_has_its_switch_and_keeps_off_the_controls():
     busy = re.search(r"var busy = (.*);", JS).group(1)
     for what in ("!zm.on", "st.busy", "vrMenu", "overCard()", "vrVid", 'vg.key.indexOf("tag:") !== 0', "ZOOM_FLOOR", "gazed(b)"):
         assert what in busy
-    assert 'localStorage.getItem("visita-vrzoom") !== "0"' in JS and 'toggle("zoom"' in JS
+    assert 'localStorage.getItem("visita-vrzoom") === "1"' in JS and 'toggle("zoom"' in JS
 
 
 def test_cardboard_menu_opens_the_project_information():
@@ -276,3 +277,35 @@ def test_cardboard_menu_opens_the_project_information():
 def test_cardboard_settings_card_has_no_text_to_scroll():
     body = JS.split("function vrScroll()")[1].split("function vrGaze")[0]
     assert "if (!a) return false;" in body          # without it the drawing loop died as the settings opened
+
+
+def test_the_gyroscope_turns_the_marks_and_presses_what_is_looked_at():
+    css = (Path(__file__).resolve().parents[1] / "visita_virtual" / "export" / "templates" / "base.css").read_text(encoding="utf-8")
+    assert "function rollOf(b)" in JS and "if (gy.on) autoGaze(b)" in JS
+    assert "rotate(var(--ro,0deg))" in css
+    off = JS.split("function gyroOff()")[1].split("\n")[0]
+    assert "autoOff()" in off and 'classList.remove("gyro")' in off
+
+
+def test_a_tag_shows_its_text_only_when_it_is_opened():
+    css = (Path(__file__).resolve().parents[1] / "visita_virtual" / "export" / "templates" / "base.css").read_text(encoding="utf-8")
+    shown = [l for l in css.splitlines() if ".tt" in l and "opacity:1" in l]
+    assert len(shown) == 1 and shown[0].startswith(".tag.open .tt{")
+
+
+def test_every_word_of_the_viewer_is_in_its_three_languages():
+    import re
+    words = [set(re.findall(r"(\w+): \"", JS.split(f"    {lang}: {{", 1)[1].split("}", 1)[0])) for lang in ("ca", "es", "en")]
+    assert words[0] == words[1] == words[2] and {"vrlow", "vrsound", "vclose"} <= words[0]
+
+
+def test_the_movement_is_smoothed_unless_it_is_turned_off():
+    c = {k: float(v) for k, v in re.findall(r"\b(SOFT[A-Z]*) = (-?[\d.]+)", JS)}
+    assert 1 / (2 * 3.1416 * c["SOFTGAIN"]) < .5                  # degrees the picture can stay behind the head in a turn
+    assert 'localStorage.getItem("visita-vrsoft") !== "0"' in JS and 'toggle("soft"' in JS and "sensed(e, performance.now())" in JS
+
+
+def test_a_video_always_opens_on_the_whole_screen_with_its_buttons_in_one_row(tmp_path, assets):
+    assert "bigVideo(info, text" in JS.split("play.addEventListener")[1].split("});")[0] and "vbig" not in JS and "vfull" not in JS
+    css = _html(tmp_path, assets)
+    assert ".vrcard.vrbar{z-index:3;width:max-content}" in css and ".vrbar .vrrow{flex-wrap:nowrap}" in css

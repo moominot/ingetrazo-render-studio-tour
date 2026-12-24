@@ -12,7 +12,9 @@ from pathlib import Path
 from .. import videos
 
 LANGS = ("ca", "es", "en")
-TAG_ICONS = ("info", "material", "door", "window", "light", "plant", "stairs", "star")
+TAG_ICONS = ("info", "material", "door", "window", "light", "plant", "stairs", "star",
+             "lift", "arrow", "place", "furniture", "bed", "bath", "kitchen", "water")
+ACTION_ICONS = ("light", "sun", "furniture", "material", "plant", "swap")
 #: Pictures of the labels (``images``): the name, a data URI of a real JPEG/PNG/WebP, a size limit (decoded bytes).
 IMAGE_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 IMAGE_URI = re.compile(r"data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})")
@@ -21,6 +23,8 @@ MAX_IMAGES = 200
 _IMG_USE = re.compile(r"<img\b[^>]*?\bdata-img\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", re.I)
 #: A link of a label's ``html`` that says it is a video (``data-video``): its address and its kind are checked (see ``videos``).
 _VIDEO_USE = re.compile(r"<a\b[^>]*?\bdata-video\s*=[^>]*>", re.I)
+#: A link of a label's ``html`` that takes to another point of the visit.
+_VIEW_USE = re.compile(r"""<a\b[^>]*?\bdata-view\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", re.I)
 _ATTR = re.compile(r"""\b(href|data-video)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", re.I)
 _MAGIC = {"jpeg": b"\xff\xd8\xff", "png": b"\x89PNG\r\n\x1a\n", "webp": b"RIFF"}
 
@@ -39,6 +43,54 @@ class ManifestError(ValueError):
 
 def _num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _check_actions(p, point_ids, bad) -> list:
+    """The ``actions`` and ``views`` of a point; returns the ids of its option pictures."""
+    pid, options = p["id"], {}
+    acts = p.get("actions") or []
+    if not isinstance(acts, list) or not isinstance(p.get("views") or [], list):
+        bad("actions_invalid", f"Point {pid!r}: 'actions' and 'views' must be lists.", point=pid, field="actions")
+        return []
+    for k, a in enumerate(acts):
+        f = f"actions[{k}]"
+        opts = a.get("options") if isinstance(a, dict) else None
+        ok = isinstance(opts, list) and len(opts) > 1 and all(
+            isinstance(o, dict) and isinstance(o.get("id"), str) and isinstance(o.get("name", ""), str) for o in opts)
+        if not ok or not isinstance(a.get("id"), str) or a["id"] in options or len({o["id"] for o in opts}) != len(opts):
+            bad("action_invalid", f"Point {pid!r}: {f} needs its own 'id' and at least two 'options' with different ids.", point=pid, field=f)
+            continue
+        options[a["id"]] = {o["id"] for o in opts}
+        if not _num(a.get("yaw")) or not (_num(a.get("pitch")) and -90 <= a["pitch"] <= 90):
+            bad("tag_angles", f"Point {pid!r}: {f} needs a numeric 'yaw' and a 'pitch' between -90 and 90.", point=pid, field=f)
+        if not isinstance(a.get("name", ""), str):
+            bad("not_text", f"Point {pid!r}: {f} 'name' must be text.", point=pid, field=f)
+        if a.get("icon") is not None and a["icon"] not in ACTION_ICONS:
+            bad("tag_icon", f"Point {pid!r}: {f} icon {a['icon']!r} unknown; use one of {', '.join(ACTION_ICONS)}.", point=pid, field=f)
+    parent = {}
+    for k, a in enumerate(acts):
+        w = a.get("when") if isinstance(a, dict) else None
+        if w is None:
+            continue
+        if not (isinstance(w, (list, tuple)) and len(w) == 2 and all(isinstance(x, str) for x in w) and w[1] in options.get(w[0], ())):
+            bad("action_when", f"Point {pid!r}: actions[{k}] 'when' must be [action id, option id] of the same point.", point=pid, field="actions")
+        else:
+            parent[a.get("id")] = w[0]
+    for start in parent:
+        at, steps = start, 0
+        while at in parent and steps <= len(parent):
+            at, steps = parent[at], steps + 1
+        if steps > len(parent):
+            bad("action_when", f"Point {pid!r}: the action {start!r} hangs from itself.", point=pid, field="actions")
+    out = []
+    for k, v in enumerate(p.get("views") or []):
+        s = v.get("set") if isinstance(v, dict) else None
+        if (not isinstance(s, dict) or not s or not isinstance(v.get("id"), str) or v["id"] in point_ids
+                or any(not isinstance(o, str) or o not in options.get(a, ()) for a, o in s.items())):
+            bad("view_invalid", f"Point {pid!r}: views[{k}] needs an 'id' (not a point's) and a 'set' {{action id: option id}}.", point=pid, field="views")
+        else:
+            out.append(v["id"])
+    return out
 
 
 def validate_manifest(manifest, assets=None) -> list[dict]:
@@ -217,6 +269,10 @@ def validate_manifest(manifest, assets=None) -> list[dict]:
                     if ref not in image_ids:
                         bad("image_unknown", f"Point {pid!r}: {f} uses the picture {ref!r}, which is not (valid) in 'images'.", point=pid, field=f)
             if isinstance(t.get("html"), str):
+                for m in _VIEW_USE.finditer(t["html"]):
+                    to = next(g for g in m.groups() if g is not None)
+                    if to not in seen:
+                        bad("view_unknown", f"Point {pid!r}: {f} links to the point {to!r}, which does not exist.", point=pid, field=f)
                 found = _VIDEO_USE.findall(t["html"])
                 for tagtext in found:
                     attrs = {m.group(1).lower(): unescape(next(g for g in m.groups()[1:] if g is not None)) for m in _ATTR.finditer(tagtext)}
@@ -229,7 +285,16 @@ def validate_manifest(manifest, assets=None) -> list[dict]:
             if t.get("icon") is not None and t["icon"] not in TAG_ICONS:
                 bad("tag_icon", f"Point {pid!r}: {f} icon {t['icon']!r} unknown; use one of {', '.join(TAG_ICONS)}.", point=pid, field=f)
 
+    view_ids = []
+    for p in points:
+        if isinstance(p, dict) and isinstance(p.get("id"), str) and (p.get("actions") or p.get("views")):
+            view_ids += _check_actions(p, seen, bad)
+
     if assets is not None:
+        for vid in dict.fromkeys(view_ids):
+            a = assets.get(vid)
+            if a is None or not Path(a).is_file():
+                bad("image_missing", f"The option picture {vid!r} has no image in 'assets'.")
         for pid in ids:
             a = assets.get(pid)
             if a is None:

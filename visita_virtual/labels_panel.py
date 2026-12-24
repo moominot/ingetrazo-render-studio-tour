@@ -46,9 +46,17 @@ class LabelsCard(QObject):
         if self._window is None:
             self._window = LabelWindow(self._popover_edit, self._popover_closed, parent=self.panel.window() or self.panel)
             self._window.form.media_source = lambda: L.media(self.scene)
+            self._window.form.views_source = self._views
             self._window.form.failed.connect(lambda m: self.panel.say(m, warn=True))
             self._window.form.notice.connect(lambda m: self.panel.say(m))
         return self._window
+
+    def _views(self) -> list:
+        """``[(zone name, [(point id, name)])]``: where a label's button can take to."""
+        pts, zones = P.points(self.scene), P.floors(self.scene)
+        known = {z.id for z in zones}
+        out = [(z.name, [(p.id, p.name) for p in pts if p.floor == z.id]) for z in zones]
+        return out + [(tr("No zone"), [(p.id, p.name) for p in pts if p.floor not in known])]
 
     @property
     def scene(self):
@@ -185,7 +193,7 @@ class LabelsCard(QObject):
         cam.target = QVector3D(*a["pos"])
         cam.distance = min(float(cam.distance), 3.0)
         self.panel.app.viewport.update()
-        self.panel.say(tr("The view is on the label «{name}».", name=a["text"] or tr("(no text)")))
+        self.panel.say(tr("The view is on the label «{name}».", name=R.first_line(a["text"], views=P.names(self.scene)) or tr("(no text)")))
 
     def remove_label(self, lid=None) -> None:
         lid = lid or self.current_id()
@@ -235,7 +243,7 @@ class LabelsCard(QObject):
             return
         self.index.adopt(self.scene, v0)
         self.panel._done()
-        self.panel.say(tr("Label «{name}» added.", name=R.first_line(text)) if text else tr("Label added: write what it says."))
+        self.panel.say(tr("Label «{name}» added.", name=R.first_line(text, views=P.names(self.scene))) if text else tr("Label added: write what it says."))
         self._open_popover(viewport, lid, text, icon, screen)
 
     def _open_popover(self, viewport, lid, text, icon, screen) -> None:
@@ -283,9 +291,10 @@ class LabelsCard(QObject):
             rect = QRectF(px[i] - r, py[i] - r, 2 * r, 2 * r)
             painter.drawRoundedRect(rect, 3, 3)
             icons.icon("tag_" + a["icon"]).paint(painter, rect.adjusted(2, 2, -2, -2).toRect())
-            if on and R.first_line(a["text"]):
+            name = R.first_line(a["text"], views=P.names(scene)) if on else ""
+            if name:
                 painter.setPen(QColor(255, 255, 255))
                 font = painter.font()
                 font.setPixelSize(11)
                 painter.setFont(font)
-                painter.drawText(QPointF(px[i] + r + 4, py[i] + 4), R.first_line(a["text"]))
+                painter.drawText(QPointF(px[i] + r + 4, py[i] + 4), name)

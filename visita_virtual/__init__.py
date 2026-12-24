@@ -10,7 +10,7 @@ Install: copy the ``visita_virtual`` folder into IngeTrazo's plugins folder
 """
 from __future__ import annotations
 
-__version__ = "0.5.2"
+__version__ = "0.6.0"
 
 
 def _language() -> str:
@@ -26,3 +26,5 @@ def setup(app) -> None:
     dock = app.add_panel(texts.tr("Render Studio 360 Tour"), panel, **icons.panel_icon(app, "visit"))
     app.add_menu_action(texts.tr("Render Studio 360 Tour…"), lambda: app.show_panel(dock),
                         tip=texts.tr("Show the tab: 360° points of view of the model, exported as one web page."))
+    from . import ai
+    ai.register(app, panel)

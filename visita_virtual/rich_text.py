@@ -139,8 +139,26 @@ def expand_videos(source: str) -> str:
     return _VIDEO_MARKER.sub(one, source)
 
 
-def _expand(source: str, images=None, by_ref: bool = False) -> str:
-    return expand_videos(expand_images(source, images, by_ref))
+_VIEW_MARKER = re.compile(r"\[view ([A-Za-z0-9][A-Za-z0-9_-]{0,63})\](\n?)")
+
+
+def view_refs(source) -> list:
+    """The ids of the points a label's text links to (``[view ID]``), in order, without repeats."""
+    return list(dict.fromkeys(m.group(1) for m in _VIEW_MARKER.finditer(str(source or ""))))
+
+
+def expand_views(source: str, views) -> str:
+    """The text with each ``[view ID]`` marker replaced by a link that carries ``data-view`` (the page makes it a button that takes to
+    that point), named as the point is named now. ``views``: ``{point id: name}``; a point that is not there is left out, with its
+    line. Without ``views`` (None) the markers stay as they are."""
+    if views is None:
+        return source
+    return _VIEW_MARKER.sub(lambda m: f'<a data-view="{m.group(1)}">{html.escape(str(views[m.group(1)]), quote=False)}</a>{m.group(2)}'
+                            if m.group(1) in views else "", source)
+
+
+def _expand(source: str, images=None, by_ref: bool = False, views=None) -> str:
+    return expand_views(expand_videos(expand_images(source, images, by_ref)), views)
 
 
 _TOKEN = re.compile(r"""
@@ -180,7 +198,7 @@ def _escape(text: str) -> str:
     return html.escape(text, quote=False)
 
 
-def _clean_tokens(text: str) -> str:
+def _clean_tokens(text: str, views=None) -> str:
     out: list = []
     stack: list = []                       # the allowed tags open now (None: one that was dropped but has a closer to swallow)
 
@@ -211,7 +229,10 @@ def _clean_tokens(text: str) -> str:
                 pass                         # «<b/>»: nothing to wrap
             elif tag == "a":
                 href = safe_href(attrs.get("href"))
-                if href is None or "a" in stack:       # a link that is not safe is just its text; no links in links
+                if attrs.get("data-view") in (views or ()) and "a" not in stack:
+                    out.append(f'<a data-view="{attrs["data-view"]}">')
+                    stack.append("a")
+                elif href is None or "a" in stack:       # a link that is not safe is just its text; no links in links
                     stack.append(None)
                 else:
                     info = videos.parse(href) if attrs.get("data-video") else None
@@ -250,13 +271,13 @@ def clean_html(source, images=None) -> str:
     return _clean_text(_expand(_norm(source), images))
 
 
-def _clean_text(text: str) -> str:
+def _clean_text(text: str, views=None) -> str:
     """:func:`clean_html` of a text that is already cut and has its pictures in."""
     if not text.strip():
         return ""
     if not looks_like_html(text):
         return html.escape(text.strip("\n"), quote=False).replace("\n", "<br>")
-    return _clean_tokens(text).strip()
+    return _clean_tokens(text, views).strip()
 
 
 def _plain_from_clean(cleaned: str) -> str:
@@ -291,37 +312,37 @@ def _plain_from_clean(cleaned: str) -> str:
     return "".join(out)
 
 
-def to_plain(source, images=None) -> str:
+def to_plain(source, images=None, views=None) -> str:
     """The label's text without markup: line breaks kept, list items as «• …», tags and entities gone; an image is its description
     between brackets."""
-    text = _expand(_norm(source), images)
+    text = _expand(_norm(source), images, views=views)
     if not text.strip():
         return ""
     if looks_like_html(text):
-        text = _plain_from_clean(_clean_text(text))
+        text = _plain_from_clean(_clean_text(text, views))
     text = re.sub(r"[ \t]+\n", "\n", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
-def first_line(source, limit: int = 60) -> str:
+def first_line(source, limit: int = 60, views=None) -> str:
     """One short line of plain text, for a list row or a warning."""
-    line = to_plain(source).split("\n", 1)[0].strip()
+    line = to_plain(source, views=views or {}).split("\n", 1)[0].strip()
     return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
 
 
-def needs_html(source, images=None, by_ref: bool = False) -> bool:
+def needs_html(source, images=None, by_ref: bool = False, views=None) -> bool:
     """Whether the page needs the ``html`` field for this text (markup or more than one line); else ``text`` alone does."""
-    text = _expand(_norm(source), images, by_ref).strip()
+    text = _expand(_norm(source), images, by_ref, views).strip()
     return looks_like_html(text) or "\n" in text
 
 
-def export_fields(source, images=None, by_ref: bool = False) -> dict:
+def export_fields(source, images=None, by_ref: bool = False, views=None) -> dict:
     """``{"text": plain}`` plus ``"html": cleaned`` when the text has markup, an image or several lines. The pictures are named
     (``<img data-img="ref">``) with ``by_ref``: the page gets each one once, see :func:`image_refs`. Without it they carry their data
     (what the editor's preview shows)."""
-    out = {"text": to_plain(source, images)}
-    if needs_html(source, images, by_ref):
-        cleaned = _clean_text(_expand(_norm(source), images, by_ref))
+    out = {"text": to_plain(source, images, views)}
+    if needs_html(source, images, by_ref, views):
+        cleaned = _clean_text(_expand(_norm(source), images, by_ref, views), views)
         if cleaned:
             out["html"] = cleaned
     return out

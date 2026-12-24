@@ -100,14 +100,16 @@ def safe_file_name(name: str, default: str = "visita") -> str:
     return (stem or default) + ".html"
 
 
-def build_manifest(visit, links: dict, map_pos: dict | None, lang: str, default_title: str = "", drawn=None, tags=None, images=None) -> dict:
+def build_manifest(visit, links: dict, map_pos: dict | None, lang: str, default_title: str = "", drawn=None, tags=None, images=None,
+                   switches=None) -> dict:
     """The ``manifest`` that ``export.build.build_html`` takes (docs/FORMAT.md).
 
     ``map_pos``: ``{map id: {point id: (x, y)}}``, the maps that were drawn. A visit without floors and with one map keeps the
     first version's shape (``map``, ``points[].map``, asset ``__map``); any other gets ``maps`` and ``points[].pos`` (asset
     ``__map:<id>``). ``drawn``: the :class:`MapDef` of those maps (name, floor); a bare id is named after itself.
     ``tags``: ``{point id: [tag]}`` (the labels projected, plus the hand-made ones); by default ``visit.tags``.
-    ``images``: ``{name: data URI}``, the pictures the tags' ``html`` names with ``data-img`` (each one written once)."""
+    ``images``: ``{name: data URI}``, the pictures the tags' ``html`` names with ``data-img`` (each one written once).
+    ``switches``: ``{point id: {"actions", "views"}}`` (``actions.manifest_fields``)."""
     tags = visit.tags if tags is None else tags
     map_pos = {k: v for k, v in (map_pos or {}).items() if v}
     by_id = {m.id: m for m in (drawn or ())}
@@ -119,6 +121,7 @@ def build_manifest(visit, links: dict, map_pos: dict | None, lang: str, default_
                 "links": [{"to": k.to, "yaw": round(float(k.yaw), 2), "pitch": round(float(k.pitch), 2),
                            "dist": round(float(k.dist), 2)} for k in links.get(p.id, [])],
                 "tags": list((tags or {}).get(p.id, []))}
+        item.update((switches or {}).get(p.id, {}))
         if getattr(p, "yaw", 0.0):
             item["yaw"] = round(float(p.yaw), 1)               # where the page looks when it enters the point on its own
         if p.floor in floors:
@@ -187,7 +190,11 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
         say(STAGES[0][1] * (i / max(1, total)), "Working out the links…" if text == "done" else (text or "Rendering panoramas…"))
 
     check()
-    panos = deps.render_panos(app, visit.points, size=opts.size, out_dir=work, quality=opts.quality,
+    from . import actions as A
+    acts = list(getattr(visit, "actions", None) or [])
+    extra, notes = A.plan(app.scene, visit.points, acts) if acts else ([], [])      # the options of the actions: same eye, other scene
+    result.warnings += notes
+    panos = deps.render_panos(app, [*visit.points, *extra], size=opts.size, out_dir=work, quality=opts.quality,
                               progress=pano_progress, cancelled=stop)
     check()
     if getattr(panos, "cancelled", False):
@@ -197,6 +204,10 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
     if missing:
         raise FlowError("No panorama came back for: {names}", names=", ".join(missing))
     result.panos = dict(panos)
+    result.warnings += [("No panorama came back for: {names}", {"names": f"{x.name} ({errors[x.id]})" if x.id in errors else x.name})
+                        for x in extra if x.id not in panos]
+    switches, notes = A.manifest_fields(visit.points, acts, [x.id for x in extra if x.id in panos])
+    result.warnings += notes
 
     # links: 0.55 .. 0.70
     say(STAGES[0][1], "Working out the links…")
@@ -224,15 +235,20 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
         anchors = L.with_media(scene, anchors) if scene is not None else anchors      # their pictures, for the page
         projected, seen = deps.project_labels(visit.points, anchors, scene)
         tags = L.merge_manual(projected, tags)
-        result.warnings += L.warnings_for(anchors, seen)
+        result.warnings += L.warnings_for(anchors, seen, {p.id: p.name or p.id for p in visit.points})
         images = L.used_images(scene, anchors, tags)                  # each picture once, only if a panorama shows it
         weight = L.tags_weight(tags, images)
         if weight > L.WEIGHT_WARN:
             result.warnings.append(("The labels weigh {mb} MB in the page. Use fewer or smaller pictures.", {"mb": f"{weight / 1e6:.1f}"}))
         check()
 
+    if switches:
+        result.warnings += A.warnings_for(visit.points, [a for a in acts if a["point"] in switches], getattr(app, "scene", None),
+                                          deps.project_labels)
+        check()
+
     # maps (every map scene, with the points it shows): 0.70 .. 0.95
-    map_pos, assets, made = {}, {p.id: Path(panos[p.id]) for p in visit.points}, []
+    map_pos, assets, made = {}, {p.id: Path(panos[p.id]) for p in [*visit.points, *extra] if p.id in panos}, []
     jobs_map = [m for m in _maps_to_draw(visit) if any(i in {p.id for p in visit.points} for i in m.point_ids)]
     for k, m in enumerate(jobs_map):
         say(STAGES[1][1] + (STAGES[2][1] - STAGES[1][1]) * k / len(jobs_map), "Drawing the map…")
@@ -259,7 +275,8 @@ def generate(app, visit, opts: Options, progress=None, cancelled=None, deps: Dep
     # the page: 0.95 .. 1
     say(STAGES[2][1], "Writing the page…")
     out_path = out_dir / safe_file_name(opts.file_name)
-    manifest = build_manifest(visit, links, map_pos, opts.lang, default_title=out_path.stem, drawn=made, tags=tags, images=images)
+    manifest = build_manifest(visit, links, map_pos, opts.lang, default_title=out_path.stem, drawn=made, tags=tags, images=images,
+                              switches=switches)
     result.html = Path(deps.build_html(manifest, assets, out_path, theme=opts.theme, css_extra=opts.css_extra,
                                        image_format="jpeg", quality=opts.quality, mode=opts.mode))
     say(1.0, "Done.")

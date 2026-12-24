@@ -24,7 +24,8 @@ from . import points as P, rich_text as R
 #: (``images: [{id, ref, alt, w, h}]``, and ``[img id]`` in its text), so the visit's data stays small to copy at every undo step;
 #: the store only grows (an undo finds the picture it needs).
 MEDIA_KEY = "ingetrazo_visita_media"
-ICONS = ("info", "material", "door", "window", "light", "plant", "stairs", "star")
+ICONS = ("info", "material", "door", "window", "light", "plant", "stairs", "star",
+         "lift", "arrow", "place", "furniture", "bed", "bath", "kitchen", "water")
 DEFAULT_ICON = "info"
 #: A label farther than this (metres) from an eye is left out of that panorama (it would be a speck).
 MAX_DIST = 15.0
@@ -307,6 +308,7 @@ def project(points, anchors: list, geometry=None, max_dist: float = MAX_DIST, mi
     seen = {a["id"]: [] for a in anchors}
     if not points or not anchors:
         return {p.id: [] for p in points}, seen
+    names = {p.id: p.name or p.id for p in points}        # what a link to a view says: the name the point has now
     raw = links.project_tags(points, [dict(a, pos=tuple(a["pos"])) for a in anchors], geometry, max_dist=max_dist)
     tags = {}
     for p in points:
@@ -316,7 +318,7 @@ def project(points, anchors: list, geometry=None, max_dist: float = MAX_DIST, mi
                 continue
             a = anchors[t["anchor"]]
             seen[a["id"]].append(p.id)
-            out.append({"yaw": t["yaw"], "pitch": t["pitch"], **R.export_fields(a["text"], a.get("media"), by_ref=True), "icon": a["icon"]})
+            out.append({"yaw": t["yaw"], "pitch": t["pitch"], **R.export_fields(a["text"], a.get("media"), by_ref=True, views=names), "icon": a["icon"]})
         tags[p.id] = out
     return tags, seen
 
@@ -355,13 +357,17 @@ def merge_manual(projected: dict, manual: dict | None) -> dict:
     return out
 
 
-def warnings_for(anchors: list, seen: dict) -> list:
-    """``[(English text, values)]`` for the labels no panorama shows."""
+def warnings_for(anchors: list, seen: dict, names=None) -> list:
+    """``[(English text, values)]`` for the labels no panorama shows and, with ``names`` (``{point id: name}``), for the ones that link
+    to a point that is gone."""
     out = []
     for a in anchors:
         if not seen.get(a["id"]):
             out.append(("The label «{name}» is not seen from any point: it does not appear in the visit.",
-                        {"name": R.first_line(a["text"]) or a["id"]}))
+                        {"name": R.first_line(a["text"], views=names) or a["id"]}))
+        elif names is not None and any(i not in names for i in R.view_refs(a["text"])):
+            out.append(("The label «{name}» links to a view that is gone: that button is left out.",
+                        {"name": R.first_line(a["text"], views=names) or a["id"]}))
     return out
 
 

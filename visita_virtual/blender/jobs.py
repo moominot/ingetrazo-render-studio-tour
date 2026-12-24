@@ -52,6 +52,26 @@ def find_render_studio():
         return None
 
 
+def _forget_lights(rs) -> None:
+    """Render Studio remembers the lights by the model's ``content_version``, which showing another scene does not change: without this
+    every picture would have the lights of the first scene, also the ones its own scene hides."""
+    try:
+        cache = getattr(importlib.import_module(rs.__name__ + ".lights"), "_ALL_CACHE", None)
+        if isinstance(cache, dict):
+            cache.update(ref=None, version=None, out=None)
+    except Exception:  # noqa: BLE001 - another version of Render Studio: nothing to forget
+        pass
+
+
+def lights_digest(job: Path) -> str:
+    """The lights of a job as text, for the cache key: they are not in the model's file. Empty when there are none."""
+    try:
+        lights = (json.loads(Path(job).read_text(encoding="utf-8")).get("studio") or {}).get("lights")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return json.dumps(lights, sort_keys=True, default=str) if lights else ""
+
+
 def _document_settings(scene):
     """The settings Render Studio keeps for the whole document (``scene.plugin_data["render_studio"]``): what its panel shows
     when a scene has none of its own."""
@@ -210,8 +230,12 @@ def write_job(app, view, camera, work: Path, width: int, height: int, *, project
             kw = _studio_kwargs(app, settings or {}, width, height, out, level)
             if projection == "normal" and settings:                 # a picture (the map): the style's lines are made here and laid
                 outline_layer(app, rs, settings, camera, width, height, work / LINES_NAME)    # over the picture afterwards (lay_lines)
-            job, script = panel.write_studio_job(
-                app.scene, camera, work, (settings or {}).get("look", "clear"), (settings or {}).get("sliders", {}), **kw)
+            _forget_lights(rs)
+            try:
+                job, script = panel.write_studio_job(
+                    app.scene, camera, work, (settings or {}).get("look", "clear"), (settings or {}).get("sliders", {}), **kw)
+            finally:
+                _forget_lights(rs)                                  # what the 3D view shows has its own
             data = json.loads(job.read_text(encoding="utf-8"))
             block = data.setdefault("studio", {})
             outb = block.setdefault("output", {})

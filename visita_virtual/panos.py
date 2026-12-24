@@ -128,7 +128,8 @@ def prepare_panos(app, points, size: int = 2048, out_dir=None, quality: int = 85
             j.job, j.script, j.how = jobs.write_job(app, view, camera, j.work, size, size // 2, projection="360",
                                                     jpeg_quality=quality, level=level)
             model = j.work / "model.glb"
-            j.key = jobs.key_of(jobs.sha256_file(model), jobs.settings_digest(view, scene), j.how, *common)
+            j.key = jobs.key_of(jobs.sha256_file(model), jobs.settings_digest(view, scene), j.how, *common,
+                                *filter(None, [jobs.lights_digest(j.job)]))
         except Exception as exc:  # noqa: BLE001 - one point never stops the others
             _log.exception("pano job for %s not prepared", p.id)
             j.error = f"{type(exc).__name__}: {exc}"

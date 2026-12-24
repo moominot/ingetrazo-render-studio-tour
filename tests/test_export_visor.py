@@ -309,3 +309,29 @@ def test_a_video_always_opens_on_the_whole_screen_with_its_buttons_in_one_row(tm
     assert "bigVideo(info, text" in JS.split("play.addEventListener")[1].split("});")[0] and "vbig" not in JS and "vfull" not in JS
     css = _html(tmp_path, assets)
     assert ".vrcard.vrbar{z-index:3;width:max-content}" in css and ".vrbar .vrrow{flex-wrap:nowrap}" in css
+
+
+def test_staring_at_a_switch_presses_it_only_once():
+    """The viewer's own autoGaze, with the clock, the look and the picture that loads made up."""
+    qml = pytest.importorskip("PySide6.QtQml")
+    from PySide6.QtCore import QCoreApplication
+    app = QCoreApplication.instance() or QCoreApplication([])
+    gaze = "  function autoGaze(b) {" + JS.split("  function autoGaze(b) {")[1].split("\n  }\n")[0] + "\n  }\n"
+    run = """(function (stare) {
+      var NOW = 0, performance = { now: function () { return NOW; } }, AUTO = 1400, AUTOAWAY = 32, D2R = Math.PI / 180, marks = [], ptrs = {}, sw = null, lb = null, big = {};
+      var st = { cur: "p", busy: false }, ag = { key: null, t0: 0, mute: null, cur: "p", tag: null, at: -999 }, presses = 0, ready = 0, button = {}, looking = true;
+      function autoRing() {}
+      function autoTarget() {
+        if (st.busy || sw || lb || big.open || Object.keys(ptrs).length || !looking) return null;
+        return { k: button, run: function () { presses++; st.busy = true; ready = NOW + 700; } };      /* as choose(): a picture loads and fades in */
+      }
+      %s
+      for (; NOW < 12000; NOW += 16) { if (st.busy && NOW >= ready) st.busy = false; looking = stare || NOW < 5000 || NOW > 5600; autoGaze(); }
+      return presses;
+    })""" % gaze
+    engine = qml.QJSEngine()
+    press = engine.evaluate(run)
+    assert not press.isError(), press.toString()
+    assert press.call([qml.QJSValue(True)]).toInt() == 1          # staring on
+    assert press.call([qml.QJSValue(False)]).toInt() == 2         # looking away and back
+    assert app is not None

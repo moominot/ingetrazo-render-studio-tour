@@ -581,6 +581,7 @@
       else if (dot(dir(m.yaw, m.pitch), b.f) < Math.cos(AUTOAWAY * D2R)) { ag.tag = null; closeTags(); }
     }
     if (ag.cur !== st.cur) { if (st.busy) return autoRing(0, "", false); ag.cur = st.cur; ag.mute = k; }
+    if (st.busy || sw || lb || big.open || Object.keys(ptrs).length) { ag.key = null; return autoRing(0, "", false); }     /* nothing is looked at meanwhile, so what was pressed keeps waiting */
     if (now - ag.at < 200) ag.mute = k;                /* what has just opened under the look is not pressed either */
     if (ag.mute && k !== ag.mute) ag.mute = null;
     if (!k || k === ag.mute) { ag.key = null; return autoRing(0, "", false); }
@@ -971,6 +972,9 @@
 
   /* ---------- points, links, tags, map ---------- */
   var overlay = $("marks");
+  overlay.addEventListener("click", function (e) {     /* what a finger has pressed is not pressed again by the look */
+    var n = e.target.closest(".vgo,.vplay,.ao button,.ab,.ti"); if (n) ag.mute = n;
+  }, true);
   function mk(cls, html, yaw, pitch, onclick, title, to) {
     var el = document.createElement("button"); el.type = "button"; el.className = cls; el.innerHTML = html; if (title) el.title = title;
     el.addEventListener("click", function (e) { e.stopPropagation(); onclick(el); });
